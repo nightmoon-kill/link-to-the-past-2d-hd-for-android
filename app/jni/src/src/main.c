@@ -1237,6 +1237,11 @@ static void SwitchDirectory(bool thai_profile) {
     Die("Cannot open the Android app data directory");
   if (thai_profile && chdir("profiles/th") != 0)
     Die("Cannot open the Thai profile data directory");
+  // All subsequent native file I/O is relative to this selected profile.
+  // Fail explicitly rather than loading assets from the other profile.
+  FILE *profile_assets = fopen("zelda3_assets.dat", "rb");
+  if (!profile_assets) Die(thai_profile ? "TH profile is missing its game data" : "US profile is missing its game data");
+  fclose(profile_assets);
   return;
 #endif
   char buf[4096];

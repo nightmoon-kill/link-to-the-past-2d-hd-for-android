@@ -3,6 +3,9 @@
 #include <string.h>
 #include <stdarg.h>
 #include <SDL.h>
+#ifdef __ANDROID__
+#include "profile_path.h"
+#endif
 
 char *NextDelim(char **s, int sep) {
   char *r = *s;
@@ -81,49 +84,26 @@ uint8_t *ReadWholeFile(const char *name, size_t *length) {
 }
 #else
 uint8_t *ReadWholeFile(const char *name, size_t *length) {
-  const char* externalDir = SDL_AndroidGetExternalStoragePath();
-
-  if (externalDir) {
-    // Create a file path for the config file in the external storage directory
-    char ExternalFilePath[256];
-    snprintf(ExternalFilePath, sizeof(ExternalFilePath), "%s/%s", externalDir, name);
-
-    SDL_RWops *rwops = SDL_RWFromFile(ExternalFilePath, "rb");
-    if (rwops == NULL) {
-      fprintf(stderr, "Failed to open file: %s\n", SDL_GetError());
-      return NULL;
-    }
-
-    size_t size = SDL_RWseek(rwops, 0, RW_SEEK_END);
-    SDL_RWseek(rwops, 0, RW_SEEK_SET);
-
-    uint8_t *buffer = (uint8_t *) malloc(size + 1);
-    if (!buffer) {
-      fprintf(stderr, "malloc failed\n");
-      SDL_RWclose(rwops);
-      return NULL;
-    }
-
-    // Always zero terminate so this function can be used also for strings.
-    buffer[size] = 0;
-
-    if (SDL_RWread(rwops, buffer, 1, size) != size) {
-      fprintf(stderr, "SDL_RWread failed\n");
-      free(buffer);
-      SDL_RWclose(rwops);
-      return NULL;
-    }
-
-    SDL_RWclose(rwops);
-
-    if (length) *length = size;
-    return buffer;
-  }else{
-    return 0;
+  char path[4096];
+  if (length) *length = 0;
+  if (!ProfileDataPath(path, sizeof(path), name)) return NULL;
+  SDL_RWops *rw = SDL_RWFromFile(path, "rb");
+  if (!rw) {
+    fprintf(stderr, "Failed to read selected profile file: %s\n", name);
+    return NULL;
   }
+  Sint64 size = SDL_RWsize(rw);
+  if (size < 0 || (uint64_t)size >= SIZE_MAX) { SDL_RWclose(rw); return NULL; }
+  uint8_t *buffer = (uint8_t *)malloc((size_t)size + 1);
+  if (!buffer) { SDL_RWclose(rw); return NULL; }
+  if (SDL_RWread(rw, buffer, 1, (size_t)size) != (size_t)size) {
+    free(buffer); SDL_RWclose(rw); return NULL;
+  }
+  SDL_RWclose(rw);
+  buffer[size] = 0;
+  if (length) *length = (size_t)size;
+  return buffer;
 }
-
-
 #endif  // __ANDROID__
 
 char *NextLineStripComments(char **s) {

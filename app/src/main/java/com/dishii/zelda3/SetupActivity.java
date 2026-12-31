@@ -18,6 +18,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.ImageView;
+import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
@@ -33,8 +36,8 @@ public class SetupActivity extends Activity {
             IMPORT_TH = 1004, PICK_BPS = 1005;
     private static final int MAX_INPUT_SIZE = 16 * 1024 * 1024;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Button[] selects = new Button[2], plays = new Button[2], imports = new Button[2];
-    private final TextView[] descriptions = new TextView[2];
+    private final Button[] selects = new Button[2], plays = new Button[2];
+    private final TextView[] descriptions = new TextView[2], badges = new TextView[2];
     private TextView statusView;
     private ProgressBar spinner;
     private Button patchButton;
@@ -65,6 +68,15 @@ public class SetupActivity extends Activity {
 
     private void launchGame(boolean thai) {
         if (working || !assetsReady(thai)) return;
+        try {
+            ProfileStorage.prepare(this, thai);
+            try (InputStream in = new java.io.FileInputStream(new File(directory(thai), ASSETS_DAT))) {
+                AssetFileValidator.validate(readFully(in));
+            }
+        } catch (IOException e) {
+            status("Cannot start " + (thai ? "TH" : "US") + ": " + e.getMessage(), true);
+            return;
+        }
         Intent intent = new Intent(this, MainActivity.class);
         intent.putExtra(ProfileStorage.EXTRA_THAI, thai);
         int display = swapDisplayId(thai);
@@ -123,99 +135,129 @@ public class SetupActivity extends Activity {
         return Math.round(size * getResources().getDisplayMetrics().density);
     }
 
-    private TextView text(String value, int size, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-        view.setTextColor(color);
-        return view;
+    private TextView text(String value, int size, int color, boolean bold) {
+        return MenuStyle.text(this, value, size, color, bold);
     }
 
-    private Button button(String value) {
-        Button b = new Button(this);
-        b.setText(value);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        return b;
+    private LinearLayout.LayoutParams margins(int width, int height, int left, int top, int right, int bottom) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, height);
+        p.setMargins(dp(left), dp(top), dp(right), dp(bottom));
+        return p;
     }
 
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(dp(24), dp(18), dp(24), dp(18));
-        root.setBackgroundColor(0xff101814);
+        android.graphics.drawable.GradientDrawable backdrop = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff23372a, MenuStyle.BG, 0xff111916});
+        root.setBackground(backdrop);
 
-        TextView title = text("Zelda LTTPHD2D", 26, Color.WHITE);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-        TextView subtitle = text("Ver 0.1 By นักป้ายยา", 14, 0xffb0c6b7);
-        subtitle.setGravity(Gravity.CENTER);
-        root.addView(subtitle);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(header, margins(-1, -2, 0, 0, 0, 14));
+        ImageView mark = new ImageView(this);
+        mark.setImageDrawable(getDrawable(R.drawable.app_icon));
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mark.setBackground(MenuStyle.panel(this, MenuStyle.PANEL, MenuStyle.BORDER, 12));
+        mark.setClipToOutline(true);
+        header.addView(mark, margins(dp(58), dp(58), 0, 0, 12, 0));
+        LinearLayout headings = new LinearLayout(this);
+        headings.setOrientation(LinearLayout.VERTICAL);
+        header.addView(headings, new LinearLayout.LayoutParams(0, -2, 1));
+        headings.addView(text("Zelda LTTPHD2D", 23, MenuStyle.TEXT, true));
+        headings.addView(text("Ver 0.2  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
+        TextView choose = text("Choose your profile", 17, MenuStyle.TEXT, true);
+        root.addView(choose, margins(-1, -2, 0, 0, 0, 10));
 
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 520;
         LinearLayout profiles = new LinearLayout(this);
-        profiles.setOrientation(LinearLayout.VERTICAL);
-        root.addView(profiles);
+        profiles.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        root.addView(profiles, new LinearLayout.LayoutParams(-1, -2));
         for (int i = 0; i < 2; i++) {
             final boolean thai = i == 1;
-            final int idx = i;
             LinearLayout panel = new LinearLayout(this);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(14), dp(10), dp(14), dp(10));
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xff1b2922);
-            bg.setCornerRadius(dp(12));
-            panel.setBackground(bg);
-            LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            panelParams.topMargin = dp(10);
-            profiles.addView(panel, panelParams);
+            panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+            panel.setBackground(MenuStyle.panel(this, MenuStyle.PANEL, MenuStyle.BORDER, 17));
+            LinearLayout.LayoutParams pp = wide ? new LinearLayout.LayoutParams(0, -2, 1)
+                    : new LinearLayout.LayoutParams(-1, -2);
+            pp.setMargins(0, 0, wide && i == 0 ? dp(12) : 0, wide ? 0 : dp(10));
+            profiles.addView(panel, pp);
 
-            TextView label = text(thai ? "TH — ภาษาไทย (Minish Cap Link)" : "US — English", 18, Color.WHITE);
-            label.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            panel.addView(label);
-            descriptions[i] = text("", 13, 0xffb7c5ba);
-            panel.addView(descriptions[i]);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            panel.addView(top);
+            TextView code = text(thai ? "TH" : "US", 29, thai ? MenuStyle.GOLD : MenuStyle.GREEN, true);
+            top.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
+            badges[i] = text("", 11, MenuStyle.MUTED, true);
+            badges[i].setPadding(dp(9), dp(6), dp(9), dp(6));
+            top.addView(badges[i]);
+            panel.addView(text(thai ? "ภาษาไทย" : "English", 22, MenuStyle.TEXT, true),
+                    margins(-1, -2, 0, 10, 0, 0));
+            TextView variant = text(thai ? "Minish Cap Link" : "Original USA ROM", 13, MenuStyle.MUTED, false);
+            panel.addView(variant, margins(-1, -2, 0, 4, 0, 12));
+            View line = new View(this);
+            line.setBackgroundColor(MenuStyle.BORDER);
+            panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+            descriptions[i] = text("", 12, MenuStyle.MUTED, false);
+            descriptions[i].setMinHeight(dp(32));
+            descriptions[i].setGravity(Gravity.CENTER_VERTICAL);
+            panel.addView(descriptions[i], margins(-1, -2, 0, 8, 0, 5));
 
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            panel.addView(row);
-            selects[i] = button(thai ? "Select TH ROM" : "Select US ROM");
-            selects[i].setOnClickListener(v -> confirmPick(thai, thai ? PICK_TH : PICK_US));
-            row.addView(selects[i], new LinearLayout.LayoutParams(0, -2, 1));
-            plays[i] = button(thai ? "Play TH" : "Play US");
+            plays[i] = MenuStyle.action(this, thai ? "Play TH" : "Play US", true);
             plays[i].setOnClickListener(v -> launchGame(thai));
-            row.addView(plays[i], new LinearLayout.LayoutParams(0, -2, 1));
-            imports[i] = button("Import .dat");
-            imports[i].setOnClickListener(v -> confirmPick(thai, thai ? IMPORT_TH : IMPORT_US));
-            panel.addView(imports[i], new LinearLayout.LayoutParams(-2, -2));
+            panel.addView(plays[i], margins(-1, dp(48), 0, 0, 0, 7));
+            selects[i] = MenuStyle.action(this, thai ? "Select TH ROM" : "Select US ROM", false);
+            selects[i].setOnClickListener(v -> confirmPick(thai, thai ? PICK_TH : PICK_US));
+            panel.addView(selects[i], new LinearLayout.LayoutParams(-1, dp(40)));
         }
 
-        patchButton = button("Advanced: select US extraction patch (.bps)");
-        patchButton.setOnClickListener(v -> pickFile(PICK_BPS));
-        root.addView(patchButton);
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(footer, margins(-1, -2, 0, 12, 0, 0));
+        statusView = text("Your ROMs, saves and settings stay separate.", 12, MenuStyle.MUTED, false);
+        footer.addView(statusView, new LinearLayout.LayoutParams(0, -2, 1));
         spinner = new ProgressBar(this);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(MenuStyle.GREEN));
         spinner.setVisibility(View.GONE);
-        root.addView(spinner, new LinearLayout.LayoutParams(dp(30), dp(30)));
-        statusView = text("Choose your own ROM once for each profile. Saves and settings are separate.", 14, 0xffb9f6ca);
-        root.addView(statusView);
+        footer.addView(spinner, margins(dp(23), dp(23), 8, 0, 8, 0));
+        patchButton = MenuStyle.action(this, "Advanced", false);
+        patchButton.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Advanced import")
+                .setItems(new String[]{"Import US assets (.dat)", "Import TH assets (.dat)", "Select US extraction patch (.bps)"},
+                        (d, which) -> {
+                            if (which == 0) confirmPick(false, IMPORT_US);
+                            else if (which == 1) confirmPick(true, IMPORT_TH);
+                            else pickFile(PICK_BPS);
+                        }).setNegativeButton("Cancel", null).show());
+        footer.addView(patchButton, margins(-2, dp(38), 9, 0, 0, 0));
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.addView(root);
+        scroll.setClipToPadding(false);
+        scroll.addView(root, new ScrollView.LayoutParams(-1, -2));
         setContentView(scroll);
         refresh();
+        (assetsReady(false) ? plays[0] : assetsReady(true) ? plays[1] : selects[0]).requestFocus();
     }
 
     private void refresh() {
         for (int i = 0; i < 2; i++) {
             boolean thai = i == 1, ready = assetsReady(thai);
-            descriptions[i].setText(ready ? "Ready to play · separate saves"
-                    : thai ? "Choose the supported 2 MiB Thai ROM (.sfc/.smc)"
-                    : "Choose the original USA 1 MiB ROM (.sfc/.smc)");
+            badges[i].setText(ready ? "READY" : "ROM REQUIRED");
+            badges[i].setTextColor(ready ? MenuStyle.GREEN : MenuStyle.GOLD);
+            badges[i].setBackground(MenuStyle.panel(this, ready ? 0xff284437 : 0xff3b3425,
+                    ready ? 0xff436b4d : 0xff635536, 13));
+            descriptions[i].setText(ready ? "ROM prepared · Ready to play"
+                    : thai ? "Choose the supported Thai ROM (2 MiB)"
+                    : "Choose the original USA ROM (1 MiB)");
             selects[i].setText(ready ? (thai ? "Replace TH ROM" : "Replace US ROM")
                     : (thai ? "Select TH ROM" : "Select US ROM"));
             selects[i].setEnabled(!working);
             plays[i].setEnabled(!working && ready);
-            imports[i].setEnabled(!working);
         }
         patchButton.setEnabled(!working);
         spinner.setVisibility(working ? View.VISIBLE : View.GONE);
@@ -350,7 +392,7 @@ public class SetupActivity extends Activity {
 
 
     private void status(String value, boolean error) {
-        statusView.setTextColor(error ? 0xffffa49d : 0xffb9f6ca);
+        statusView.setTextColor(error ? MenuStyle.ERROR : MenuStyle.GREEN);
         statusView.setText(value);
     }
 }

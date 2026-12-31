@@ -1,12 +1,18 @@
 # Zelda LTTPHD2D for Android — นักป้ายยา
 
-**Version 0.1 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
+**Version 0.2 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
 
-## What's new in v0.1
+## What's new in v0.2
+
+- Fixed the native Android file loader: US and TH now read assets, INI, SRAM and save states from the selected profile, not the global US directory. This addresses the reported TH launch error and English game appearing under Play TH.
+- Redesigned the profile chooser and five-slot state menu with a dark green theme, large readable cards, clear states, and controller focus.
+- Added a host-native regression test for profile file isolation and no cross-profile fallback.
+
+### Features inherited from v0.1
 
 - Dedicated **Play US** and **Play TH** profiles, with independent saves, save states, settings, map pins and local assets.
 - One-time ROM setup for each profile. The Thai Minish Cap Link ROM is supported directly, independently of the USA ROM.
@@ -14,7 +20,7 @@ An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](ht
   - one Save State icon opens a five-slot Save/Load list, including dates and overwrite confirmation;
   - one speed icon cycles 1×, 2×, 3×, 4×, then back to 1×;
   - multi-select cheat menu for full health/magic, rupees, bombs, arrows and dungeon keys.
-- App title Zelda LTTPHD2D, user-provided launcher icon, and title-screen credit “Ver 0.1 By นักป้ายยา”.
+- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.2 By นักป้ายยา”.
 - Inherited dual-screen map, gear, inventory and the Retroid Pocket Duo CRT filter fix.
 
 ## Install and play
@@ -25,15 +31,15 @@ An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](ht
    - **TH:** the supported Thai Minish Cap Link ROM (2 MiB, .sfc/.smc).
 3. Wait for local data preparation, then choose **Play US** or **Play TH**. You only need to load each ROM once. Use Android Back and confirm Exit to return to the chooser. Save before changing profiles.
 
-Both profiles use your own local files. No ROM, extracted game data or original soundtrack is included. ROM hashes identify compatible inputs; they are not a way to obtain ROMs. The current Thai profile accepts the exact tested file (SHA-256 `27cc49475d820513be5d8458790258601781a01f074e00d400bf4ee132f24cc2`). Other hacks and regional versions are not guaranteed and are not accepted by the direct loader. Advanced local asset import remains available.
+Both profiles use your own local files. No ROM, extracted game data or original soundtrack is included. ROM hashes identify compatible inputs; they are not a way to obtain ROMs. The Thai profile accepts a known compatible ROM variant; other ROM revisions may not be supported. Other hacks and regional versions are not guaranteed and are not accepted by the direct loader. Advanced local asset import remains available.
 
 ### Storage
 
-The application ID is `com.ooc.zelda3hd2d.quicktools`. The US profile retains the legacy external files directory and the TH profile is in its `profiles/th/` child. Each profile has its own `saves/`, `zelda3.ini`, game data and map pins. Back up saves before replacing ROMs or reinstalling. Debug signatures may change between CI builds; do not uninstall without a backup.
+The application ID is `com.ooc.zelda3hd2d.quicktools`. The US profile retains the legacy external files directory and the TH profile is in its `profiles/th/` child. Each profile has its own `saves/`, `zelda3.ini`, game data and map pins. Back up saves before replacing ROMs or reinstalling. v0.1 had a native path bug that could write a TH session's saves into the US directory. v0.2 does not automatically move any legacy saves; it uses each profile's own existing directory. Debug signatures may change between CI builds; do not uninstall without a backup.
 
 ## Validation and limitations
 
-The user-supplied Thai ROM was run through the local extraction pipeline. The 165-entry asset table is valid, and all 397 dialogue entries, 97 dictionary entries, the 2bpp font, font widths and Link graphics were compared byte-for-byte with the supplied ROM. This validates extraction, not gameplay or every rendering behavior. ROM-specific code modifications are not necessarily carried into the native engine. The new build has not yet been play-tested on actual Retroid Pocket Duo hardware. At 2×–4× audio is muted and actual speed depends on the device; normal audio resumes at 1×. The upstream hardware performance results are documented in [porting/THOR_DEVICE_TEST.md](porting/THOR_DEVICE_TEST.md), not claimed for this build.
+The ROM extractor and native file-path isolation have been tested separately; this does not establish complete gameplay compatibility. ROM-specific code modifications are not necessarily carried into the native engine. The new build has not yet been play-tested on actual Retroid Pocket Duo hardware. At 2×–4× audio is muted and actual speed depends on the device; normal audio resumes at 1×. The upstream hardware performance results are documented in [porting/THOR_DEVICE_TEST.md](porting/THOR_DEVICE_TEST.md), not claimed for this build.
 
 ## Build
 
@@ -55,7 +61,7 @@ Windows: `gradlew.bat -PquickTools :app:assembleDebug`. Output: `app/build/outpu
 - โหลดไฟล์ ROM ของตนเองแยกกันครั้งแรก ไม่ต้องโหลดใหม่ทุกครั้ง
 - ปุ่ม Save State หนึ่งไอคอน เมนู 5 ช่อง, ปรับความเร็ว 1×–4×, และเมนู Cheat แบบเลือกเปิดปิด
 - ไม่มี ROM หรือเพลงเกมแถมมาใน APK และไม่ใช่แอปอย่างเป็นทางการของ Nintendo
-- เวอร์ชัน 0.1 เป็นรุ่นทดลอง โปรดสำรองเซฟและแจ้งปัญหาพร้อมชื่ออุปกรณ์
+- เวอร์ชัน 0.2 เป็นรุ่นทดลอง โปรดสำรองเซฟและแจ้งปัญหาพร้อมชื่ออุปกรณ์
 
 ## Credits
 

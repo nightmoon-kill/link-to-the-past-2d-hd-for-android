@@ -1,6 +1,11 @@
 package com.dishii.zelda3;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
+import android.text.TextUtils;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -47,7 +52,7 @@ final class QuickControls {
     private final LinearLayout strip;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final TextView state, speed, cheat, titleCredit;
-    private AlertDialog dialog;
+    private Dialog dialog;
     private boolean closed;
     private int pendingSlot = -1;
     private boolean pendingSave;
@@ -80,7 +85,7 @@ final class QuickControls {
         parent.addView(strip, lp);
         strip.bringToFront();
         titleCredit = new TextView(activity);
-        titleCredit.setText("Ver 0.1 By นักป้ายยา");
+        titleCredit.setText("Ver 0.2 By นักป้ายยา");
         titleCredit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         titleCredit.setTextColor(0xebffffff);
         titleCredit.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -182,7 +187,7 @@ final class QuickControls {
         if (!closed) Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
 
-    private void present(AlertDialog next) {
+    private void present(Dialog next) {
         dialog = next;
         next.setOnDismissListener(d -> {
             if (dialog == next) dialog = null;
@@ -191,87 +196,151 @@ final class QuickControls {
         next.show();
     }
 
+    private LinearLayout.LayoutParams gap(int width, int height, int left, int top, int right, int bottom) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, height);
+        p.setMargins(dp(left), dp(top), dp(right), dp(bottom));
+        return p;
+    }
+
+    private Dialog createMenu(LinearLayout root) {
+        Dialog menu = new Dialog(activity);
+        menu.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        menu.setContentView(root);
+        menu.setCanceledOnTouchOutside(true);
+        Window w = menu.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(.72f);
+        }
+        return menu;
+    }
+
+    private LinearLayout menuPanel() {
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
+        root.setBackground(MenuStyle.panel(activity, MenuStyle.BG, MenuStyle.BORDER, 20));
+        return root;
+    }
+
     private void openStatePicker() {
         if (!ready() || dialog != null) return;
         if (pendingSlot >= 0) {
             toast("Previous state operation is waiting");
             return;
         }
-        // One small HUD icon opens a single scrollable list of all five states.
-        // Every row exposes Save and Load directly, with Load disabled when empty.
+        LinearLayout root = menuPanel();
+        Dialog menu = createMenu(root);
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(header, gap(-1, -2, 0, 0, 0, 10));
+        LinearLayout heading = new LinearLayout(activity);
+        heading.setOrientation(LinearLayout.VERTICAL);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        heading.addView(MenuStyle.text(activity, "Save States", 22, MenuStyle.TEXT, true));
+        int count = 0;
+        for (int i = 0; i < SLOT_COUNT; i++) if (exists(file(i))) count++;
+        TextView sub = MenuStyle.text(activity, count + " / " + SLOT_COUNT + " slots used", 12, MenuStyle.MUTED, false);
+        heading.addView(sub, gap(-1, -2, 0, 5, 0, 0));
+        Button close = MenuStyle.action(activity, "Close", false);
+        close.setOnClickListener(v -> menu.dismiss());
+        header.addView(close, gap(dp(76), dp(37), 8, 0, 0, 0));
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setClipToPadding(false);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16), dp(4), dp(12), dp(4));
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(false);
-        scroll.addView(list, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        AlertDialog menu = new AlertDialog.Builder(activity)
-                .setTitle("Save States")
-                .setView(scroll)
-                .setNegativeButton("Close", null)
-                .create();
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        Button focus = null;
         for (int i = 0; i < SLOT_COUNT; i++) {
             final int idx = i;
             File f = file(idx);
             boolean filled = exists(f);
-            String stamp = filled
-                    ? DateFormat.getDateFormat(activity).format(new Date(f.lastModified())) + "  "
-                        + DateFormat.getTimeFormat(activity).format(new Date(f.lastModified()))
-                    : "Empty slot";
+            String stamp = filled ? DateFormat.getDateFormat(activity).format(new Date(f.lastModified())) + " · "
+                    + DateFormat.getTimeFormat(activity).format(new Date(f.lastModified())) : "Empty slot";
             LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(3), 0, dp(3));
-            TextView label = new TextView(activity);
-            label.setText("Slot " + (idx + 1) + "\n" + stamp);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            label.setPadding(0, dp(4), dp(6), dp(4));
-            row.addView(label, new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            Button save = new Button(activity);
-            save.setText("Save");
-            save.setAllCaps(false);
+            row.setPadding(dp(9), dp(7), dp(9), dp(7));
+            row.setBackground(MenuStyle.panel(activity, MenuStyle.PANEL, MenuStyle.BORDER, 13));
+            list.addView(row, gap(-1, -2, 0, 0, 0, 6));
+            TextView number = MenuStyle.text(activity, String.format(java.util.Locale.ROOT, "%02d", idx + 1),
+                    19, filled ? MenuStyle.GREEN : MenuStyle.MUTED, true);
+            number.setGravity(Gravity.CENTER);
+            number.setBackground(MenuStyle.panel(activity, filled ? 0xff284437 : 0xff26312c, 0, 10));
+            row.addView(number, gap(dp(44), dp(44), 0, 0, 10, 0));
+
+            LinearLayout label = new LinearLayout(activity);
+            label.setOrientation(LinearLayout.VERTICAL);
+            label.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView title = MenuStyle.text(activity, "Slot " + (idx + 1), 15, MenuStyle.TEXT, true);
+            title.setSingleLine(true);
+            label.addView(title);
+            TextView time = MenuStyle.text(activity, stamp, 11, filled ? MenuStyle.MUTED : 0xff8b9b90, false);
+            time.setMaxLines(2);
+            time.setEllipsize(TextUtils.TruncateAt.END);
+            label.addView(time, gap(-1, -2, 0, 5, 0, 0));
+
+            Button save = MenuStyle.action(activity, "Save", false);
             save.setContentDescription("Save slot " + (idx + 1));
-            save.setMinWidth(dp(64));
-            save.setMinimumWidth(dp(64));
             save.setOnClickListener(v -> {
                 menu.dismiss();
                 if (exists(file(idx))) confirmOverwrite(idx);
                 else request(idx, true);
             });
-            row.addView(save, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            Button load = new Button(activity);
-            load.setText("Load");
-            load.setAllCaps(false);
+            row.addView(save, gap(dp(68), dp(40), 8, 0, 0, 0));
+            Button load = MenuStyle.action(activity, "Load", true);
             load.setContentDescription("Load slot " + (idx + 1));
-            load.setMinWidth(dp(64));
-            load.setMinimumWidth(dp(64));
             load.setEnabled(filled);
             load.setOnClickListener(v -> {
                 menu.dismiss();
                 request(idx, false);
             });
-            row.addView(load, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            list.addView(row, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            row.addView(load, gap(dp(68), dp(40), 6, 0, 0, 0));
+            if (focus == null) focus = save;
         }
+        TextView note = MenuStyle.text(activity, "Saving over an occupied slot requires confirmation.",
+                11, MenuStyle.MUTED, false);
+        root.addView(note, gap(-1, -2, 2, 6, 0, 0));
         present(menu);
+        Window w = menu.getWindow();
+        if (w != null) {
+            int usableW = activity.getResources().getDisplayMetrics().widthPixels - dp(24);
+            int usableH = activity.getResources().getDisplayMetrics().heightPixels - dp(24);
+            w.setLayout(Math.min(dp(630), usableW), Math.min(dp(422), usableH));
+        }
+        if (focus != null) focus.requestFocus();
     }
 
     private void confirmOverwrite(int idx) {
-        // The first dialog dismisses automatically after the button click.
-        // Post the second one so focus and dialog lifecycle don't overlap.
         handler.post(() -> {
             if (closed || activity.isFinishing()) return;
-            AlertDialog confirm = new AlertDialog.Builder(activity)
-                    .setTitle("Overwrite State " + (idx + 1) + "?")
-                    .setMessage("Replace the existing state in this slot.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Overwrite", (d, w) -> request(idx, true))
-                    .create();
+            LinearLayout root = menuPanel();
+            Dialog confirm = createMenu(root);
+            root.addView(MenuStyle.text(activity, "Overwrite slot " + (idx + 1) + "?", 21, MenuStyle.TEXT, true));
+            root.addView(MenuStyle.text(activity, "The existing state in this slot will be replaced.",
+                    14, MenuStyle.MUTED, false), gap(-1, -2, 0, 10, 0, 17));
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.END);
+            root.addView(row);
+            Button cancel = MenuStyle.action(activity, "Cancel", false);
+            cancel.setOnClickListener(v -> confirm.dismiss());
+            row.addView(cancel, gap(dp(110), dp(43), 0, 0, 8, 0));
+            Button overwrite = MenuStyle.action(activity, "Overwrite", true);
+            overwrite.setOnClickListener(v -> {
+                confirm.dismiss();
+                request(idx, true);
+            });
+            row.addView(overwrite, gap(dp(116), dp(43), 0, 0, 0, 0));
             present(confirm);
+            Window w = confirm.getWindow();
+            if (w != null) w.setLayout(Math.min(dp(412),
+                    activity.getResources().getDisplayMetrics().widthPixels - dp(24)), -2);
+            cancel.requestFocus();
         });
     }
 

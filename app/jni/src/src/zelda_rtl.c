@@ -16,6 +16,9 @@
 #include "assets.h"
 #include "android_logging.h"
 #include "quick_controls.h"
+#ifdef __ANDROID__
+#include "profile_path.h"
+#endif
 /*
  * The saving functions have been rewritten in this file to support saving to external storage on android.
  */
@@ -946,11 +949,9 @@ static bool QuickStateValid(SDL_RWops *f) {
 
 bool QuickControls_SaveLoadSlot(int slot, bool save) {
   if (slot < QC_FIRST_SLOT || slot >= QC_FIRST_SLOT + QC_SLOT_COUNT) return false;
-  const char *dir = SDL_AndroidGetExternalStoragePath();
-  if (!dir) return false;
-  char path[1024], tmp[1032], png[1024];
-  int n = snprintf(path, sizeof(path), "%s/saves/save%d.sav", dir, slot);
-  if (n < 0 || n >= (int)sizeof(path)) return false;
+  char path[4096], tmp[4104], png[4096], relative[64];
+  snprintf(relative, sizeof(relative), "saves/save%d.sav", slot);
+  if (!ProfileDataPath(path, sizeof(path), relative)) return false;
   if (!save) {
     SDL_RWops *f = SDL_RWFromFile(path, "rb");
     if (!f) return false;
@@ -973,8 +974,8 @@ bool QuickControls_SaveLoadSlot(int slot, bool save) {
   if (!ok) remove(tmp);
   else {
     // The lower-screen picker must not display an old screenshot for this state.
-    n = snprintf(png, sizeof(png), "%s/saves/save%d.png", dir, slot);
-    if (n >= 0 && n < (int)sizeof(png)) remove(png);
+    snprintf(relative, sizeof(relative), "saves/save%d.png", slot);
+    if (ProfileDataPath(png, sizeof(png), relative)) remove(png);
   }
   return ok;
 }
@@ -1062,24 +1063,9 @@ SDL_RWops* SDL_RWFromFileInExternal(const char *filename, const char *mode) {
 }
 #else
 SDL_RWops* SDL_RWFromFileInExternal(const char *filename, const char *mode) {
-  // Get the external storage path
-  const char* externalDir = SDL_AndroidGetExternalStoragePath();
-
-  if (externalDir) {
-    // Create a file path for the config file in the external storage directory
-    char ExternalFilePath[256];
-    snprintf(ExternalFilePath, sizeof(ExternalFilePath), "%s/%s", externalDir, filename);
-
-    SDL_RWops *stream = SDL_RWFromFile(ExternalFilePath, mode);
-    if (stream == NULL) {
-      fprintf(stderr, "Failed to open file: %s\n", SDL_GetError());
-      return NULL;
-    }
-    return stream;
-  }else {
-    fprintf(stderr, "External storage path not available.\n");
-    return 0;
-  }
+  char path[4096];
+  if (!ProfileDataPath(path, sizeof(path), filename)) return NULL;
+  return SDL_RWFromFile(path, mode);
 }
 #endif  // __ANDROID__
 
@@ -1097,20 +1083,7 @@ void ZeldaReadSram() {
 
 void ZeldaWriteSram() {
   // Back up the existing save before overwriting it.
-#ifdef __ANDROID__
-  const char* externalPath = SDL_AndroidGetExternalStoragePath();
-  if (externalPath) {
-    char oldFilePath[256];
-    char newFilePath[256];
-    snprintf(oldFilePath, sizeof(oldFilePath), "%s/saves/sram.dat", externalPath);
-    snprintf(newFilePath, sizeof(newFilePath), "%s/saves/sram.bak", externalPath);
-    rename(oldFilePath, newFilePath);
-  } else {
-    fprintf(stderr, "External storage path not available.\n");
-  }
-#else
   rename("saves/sram.dat", "saves/sram.bak");
-#endif
 
   SDL_RWops *stream = SDL_RWFromFileInExternal("saves/sram.dat", "wb");
   if (stream) {

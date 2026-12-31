@@ -20,8 +20,8 @@ android {
         minSdkVersion 24
         targetSdkVersion 31
         ndk { abiFilters(project.hasProperty("thorEmulator") ? "x86_64" : "arm64-v8a") }
-        versionCode(project.hasProperty("quickTools") ? 9 : 7)
-        versionName(project.hasProperty("quickTools") ? "0.1" : "2.0.2")
+        versionCode(project.hasProperty("quickTools") ? 10 : 7)
+        versionName(project.hasProperty("quickTools") ? "0.2" : "2.0.2")
         externalNativeBuild {
             ndkBuild {
                 arguments "APP_PLATFORM=android-24"

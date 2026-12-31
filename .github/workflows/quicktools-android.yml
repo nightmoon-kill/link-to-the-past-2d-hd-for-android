@@ -30,6 +30,7 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
       - name: Build ARM64 test APK
         run: |
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew -PquickTools :app:assembleDebug --no-daemon --stacktrace
       - name: Verify and name APK

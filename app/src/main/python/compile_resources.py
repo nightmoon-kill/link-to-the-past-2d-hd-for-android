@@ -119,6 +119,15 @@ def print_images(args):
   add_asset_packed('kBgGfx', all)
 
 def print_dialogue(args):
+  # Direct-loader expanded-ROM profiles carry their own text and glyph pages.
+  # The bridge separately verifies the input ROM before calling this compiler.
+  if len(ROM.ROM) == 0x200000:
+    import extended_dialogue
+    dialogue, font, mapping = extended_dialogue.assets(ROM.ROM, pack_arrays)
+    add_asset_packed('kDialogue', dialogue)
+    add_asset_packed('kDialogueFont', font)
+    add_asset_packed('kDialogueMap', mapping)
+    return
   from text_compression import dialogue_filename, kLanguages
 
   languages = ['us']
@@ -784,7 +793,13 @@ extern MemBlk FindInAssetArray(int asset, int idx);
   if print_header:
     print('#define kAssets_Sig %s' % ", ".join((str(a) for a in assets_sig)))
 
-  hdr = assets_sig + b'\x00' * 32 + struct.pack('II', len(all_data), len(key_sig))
+  # Reserved header bytes identify the new profile format. Old TH data
+  # must be imported again rather than silently displaying English.
+  marker = b''
+  if len(ROM.ROM) == 0x200000:
+    import extended_dialogue
+    marker = extended_dialogue.MARKER
+  hdr = assets_sig + marker.ljust(32, b'\x00') + struct.pack('II', len(all_data), len(key_sig))
 
   encoded_sizes = array.array('I', [len(i) for i in all_data])
 
@@ -810,4 +825,5 @@ if __name__ == "__main__":
   main(DefaultArgs())
 else:
   ROM = util.ROM
+
 

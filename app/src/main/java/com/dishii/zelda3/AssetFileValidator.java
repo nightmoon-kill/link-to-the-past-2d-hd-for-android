@@ -16,6 +16,27 @@ final class AssetFileValidator {
 
     private AssetFileValidator() {}
 
+    private static final byte[] TH_MARKER = "TH_DIALOGUE_V1".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    static boolean isThaiData(java.io.File file) {
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r")) {
+            in.seek(48);
+            for (byte marker : TH_MARKER) if (in.read() != (marker & 255)) return false;
+            return true;
+        } catch (IOException e) { return false; }
+    }
+
+    static void validateProfile(byte[] data, boolean thai) throws IOException {
+        validate(data);
+        boolean extended = true;
+        for (int i = 0; i < TH_MARKER.length; i++)
+            extended &= data[48+i] == TH_MARKER[i];
+        if (thai != extended)
+            throw new IOException(thai ? "Old TH data or wrong profile. Select the Thai ROM again."
+                    : "Thai game data belongs in the TH profile.");
+    }
+
+
     private static long u32(byte[] b, int o) {
         return (b[o] & 255L) | ((b[o+1] & 255L) << 8)
             | ((b[o+2] & 255L) << 16) | ((b[o+3] & 255L) << 24);

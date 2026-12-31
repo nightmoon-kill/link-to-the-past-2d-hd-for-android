@@ -85,7 +85,7 @@ final class QuickControls {
         parent.addView(strip, lp);
         strip.bringToFront();
         titleCredit = new TextView(activity);
-        titleCredit.setText("Ver 0.2 By นักป้ายยา");
+        titleCredit.setText("Ver 0.3 By นักป้ายยา");
         titleCredit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         titleCredit.setTextColor(0xebffffff);
         titleCredit.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -415,3 +415,4 @@ final class QuickControls {
         parent.removeView(titleCredit);
     }
 }
+

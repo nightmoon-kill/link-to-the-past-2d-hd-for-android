@@ -63,7 +63,7 @@ public class SetupActivity extends Activity {
         File dir = directory(thai);
         if (dir == null) return false;
         File dat = new File(dir, ASSETS_DAT);
-        return dat.isFile() && dat.length() > 1000;
+        return dat.isFile() && dat.length() > 1000 && (!thai || AssetFileValidator.isThaiData(dat));
     }
 
     private void launchGame(boolean thai) {
@@ -71,7 +71,7 @@ public class SetupActivity extends Activity {
         try {
             ProfileStorage.prepare(this, thai);
             try (InputStream in = new java.io.FileInputStream(new File(directory(thai), ASSETS_DAT))) {
-                AssetFileValidator.validate(readFully(in));
+                AssetFileValidator.validateProfile(readFully(in), thai);
             }
         } catch (IOException e) {
             status("Cannot start " + (thai ? "TH" : "US") + ": " + e.getMessage(), true);
@@ -168,7 +168,7 @@ public class SetupActivity extends Activity {
         headings.setOrientation(LinearLayout.VERTICAL);
         header.addView(headings, new LinearLayout.LayoutParams(0, -2, 1));
         headings.addView(text("Zelda LTTPHD2D", 23, MenuStyle.TEXT, true));
-        headings.addView(text("Ver 0.2  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
+        headings.addView(text("Ver 0.3  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
         TextView choose = text("Choose your profile", 17, MenuStyle.TEXT, true);
         root.addView(choose, margins(-1, -2, 0, 0, 0, 10));
 
@@ -247,11 +247,14 @@ public class SetupActivity extends Activity {
     private void refresh() {
         for (int i = 0; i < 2; i++) {
             boolean thai = i == 1, ready = assetsReady(thai);
-            badges[i].setText(ready ? "READY" : "ROM REQUIRED");
+            boolean oldThai = thai && !ready && directory(true) != null
+                    && new File(directory(true), ASSETS_DAT).isFile();
+            badges[i].setText(ready ? "READY" : oldThai ? "REIMPORT TH" : "ROM REQUIRED");
             badges[i].setTextColor(ready ? MenuStyle.GREEN : MenuStyle.GOLD);
             badges[i].setBackground(MenuStyle.panel(this, ready ? 0xff284437 : 0xff3b3425,
                     ready ? 0xff436b4d : 0xff635536, 13));
             descriptions[i].setText(ready ? "ROM prepared · Ready to play"
+                    : oldThai ? "Thai dialogue updated · Select TH ROM again"
                     : thai ? "Choose the supported Thai ROM (2 MiB)"
                     : "Choose the original USA ROM (1 MiB)");
             selects[i].setText(ready ? (thai ? "Replace TH ROM" : "Replace US ROM")
@@ -319,7 +322,7 @@ public class SetupActivity extends Activity {
                             dat = RomAssetExtractor.extract(this, rom, thai);
                         }
                     }
-                    saveAssets(dir, dat);
+                    saveAssets(dir, dat, thai);
                 }
             } catch (Exception e) {
                 error = e.getMessage() == null ? "Could not prepare the selected file." : e.getMessage();
@@ -343,8 +346,8 @@ public class SetupActivity extends Activity {
         return rom;
     }
 
-    private void saveAssets(File dir, byte[] dat) throws IOException {
-        AssetFileValidator.validate(dat);
+    private void saveAssets(File dir, byte[] dat, boolean thai) throws IOException {
+        AssetFileValidator.validateProfile(dat, thai);
         File out = new File(dir, ASSETS_DAT), tmp = new File(dir, ASSETS_DAT + ".tmp");
         try (FileOutputStream stream = new FileOutputStream(tmp)) {
             stream.write(dat);
@@ -396,3 +399,4 @@ public class SetupActivity extends Activity {
         statusView.setText(value);
     }
 }
+

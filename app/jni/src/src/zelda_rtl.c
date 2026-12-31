@@ -840,6 +840,11 @@ bool ZeldaRunFrame(int inputs) {
 void ZeldaSetLanguage(const char *language) {
   static const uint8 kDefaultConf[3] = { 0, 0, 0 };
   MemBlk found = { kDefaultConf, 3 };
+  // The sole language of a profile may be an expanded dialogue format.
+  // Prefer its own mapping (including decoder flags) over hardcoded US.
+  MemBlk first = FindIndexInMemblk(kDialogueMap(0), 1);
+  if (first.ptr && first.size == 3)
+    found = first;
   if (language) {
     size_t n = strlen(language);
     for (int i = 0; ; i++) {
@@ -1097,3 +1102,4 @@ void ZeldaWriteSram() {
     fprintf(stderr, "Unable to write saves/sram.dat\n");
   }
 }
+

@@ -1,3 +1,4 @@
+#include "extended_dialogue.h"
 #include "messaging.h"
 #include "hd2d/hd2d.h"
 #include "hd2d/stage.h"
@@ -2217,6 +2218,10 @@ enum {
 #define TEXTCMD_MK(c, x, m) ((c) << 6 | (x) << 1 | (m))
 
 uint32 Text_DecodeCmd(uint8 a, const uint8 *src) {
+  if ((g_zenv.dialogue_flags & kDialogueExtendedGlyphs) && a >= 0x63 && a <= 0x66) {
+    int glyph = ExtendedDialogueGlyph(g_zenv.dialogue_flags, a, *src);
+    return TEXTCMD_MK(glyph, kTextCmd_IsLetter, 1);
+  }
   if ((g_zenv.dialogue_flags & 1) == 0) {
     // US encoding
     if (a < kTextCommandStart_US)
@@ -2533,16 +2538,29 @@ void VWF_RenderSingle(int c) {  // 8ecab8
     vwf_flag_next_line = 0;
   }
   
-  const uint8 *kFontData = FindIndexInMemblk(g_zenv.dialogue_font_blk, 0).ptr;
-  uint8 width = FindIndexInMemblk(g_zenv.dialogue_font_blk, 1).ptr[c];
-  assert(width <= 8);
+  MemBlk font = FindIndexInMemblk(g_zenv.dialogue_font_blk, 0);
+  MemBlk widths = FindIndexInMemblk(g_zenv.dialogue_font_blk, 1);
+  unsigned glyph_offset = ExtendedDialogueGlyphOffset((unsigned)c);
+  if (c < 0 || (unsigned)c >= widths.size || glyph_offset + 272 > font.size)
+    return;
+  uint8 width = widths.ptr[c];
+  if (!width || width > 8)
+    return;
 
+  // A few custom scripts can specify lines wider than the original tilemap.
+  // Keep these glyphs from spilling into the next line's tiles or RAM.
+  if ((g_zenv.dialogue_flags & kDialogueExtendedGlyphs) &&
+      (vwf_var1 >= 3*64 - 1 || (vwf_var1 & 63) == 63))
+    return;
   int i = vwf_var1++;
   uint8 arrval = vwf_arr[i];
+  if ((g_zenv.dialogue_flags & kDialogueExtendedGlyphs) && arrval + width > 168) {
+    vwf_arr[i + 1] = 168;
+    return;
+  }
   vwf_arr[i + 1] = arrval + width;
-  uint16 r10 = (c & 0x70) * 2 + (c & 0xf);
   uint16 r0 = arrval * 2;
-  const uint16 *src2 = (uint16*)(kFontData + r10 * 16);
+  const uint16 *src2 = (const uint16*)(font.ptr + glyph_offset);
   uint8 *mbuf = (uint8 *)messaging_buf;
   for (int i = 0; i != 16; i += 2) {
     uint16 r4 = *src2++;
@@ -2563,11 +2581,12 @@ void VWF_RenderSingle(int c) {  // 8ecab8
       //r4 <<= 1;
     } while (--r3 && ++y != 8);
     x += 16;
-    if (r4 != 0)
+    if (r4 != 0 && (!(g_zenv.dialogue_flags & kDialogueExtendedGlyphs) ||
+                    x < vwf_line_ptr + 0x150))
       WORD(mbuf[x + 0]) = r4;
   }
   uint16 r8 = vwf_line_ptr + 0x150;
-  const uint16 *src3 = (uint16*)(kFontData + (r10 + 16) * 16);
+  const uint16 *src3 = (const uint16*)(font.ptr + glyph_offset + 256);
   for (int i = 0; i != 16; i += 2) {
     uint16 r4 = *src3++;
     int y = r8 + r0;
@@ -2587,7 +2606,8 @@ void VWF_RenderSingle(int c) {  // 8ecab8
       r4 = (r4 & ~0x8080) << 1;
     } while (--r3 && ++y != 8);
     x += 16;
-    if (r4 != 0)
+    if (r4 != 0 && (!(g_zenv.dialogue_flags & kDialogueExtendedGlyphs) ||
+                    x < r8 + 0x150))
       WORD(mbuf[x + 0]) = r4;
   }
 }
@@ -2946,3 +2966,4 @@ void DisplaySelectMenu() {
   saved_module_for_menu = main_module_index;
   main_module_index = 14;
 }
+

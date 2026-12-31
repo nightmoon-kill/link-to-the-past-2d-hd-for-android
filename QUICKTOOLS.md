@@ -7,8 +7,9 @@ game-data file is bundled. Choose your own compatible USA ROM on first launch.
 
 ## Controls
 
-- Lower right of the main display: five translucent numbered state buttons.
-  Tap one to save, load, or cancel; replacing an existing state requires confirmation.
+- Lower right of the main display: one translucent Save State icon. Tap to open
+  a five-slot list with individual Save and Load buttons; replacing an existing
+  state requires confirmation.
   Slots share `save2.sav` through `save6.sav` with the companion picker.
   The file is written to a temporary file and checked before replacing an existing
   state. The upper-screen tools do not create a screenshot thumbnail.

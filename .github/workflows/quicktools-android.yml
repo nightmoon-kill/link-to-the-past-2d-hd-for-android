@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-2D-HD-QuickTools-2.0.2-ARM64.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-2D-HD-QuickTools-2.0.2-Update2-ARM64.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
           unzip -l dist/*.apk | grep 'lib/arm64-v8a/libmain.so'
           if unzip -Z1 dist/*.apk | grep -Ei '\.(sfc|smc|spc|msu|pcm)$|zelda3_assets\.dat$'; then

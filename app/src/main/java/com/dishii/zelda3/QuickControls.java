@@ -1,7 +1,6 @@
 package com.dishii.zelda3;
 
 import android.app.AlertDialog;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -10,8 +9,9 @@ import android.os.Looper;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -44,8 +44,7 @@ final class QuickControls {
     private final RelativeLayout parent;
     private final LinearLayout strip;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView[] slots = new TextView[SLOT_COUNT];
-    private final TextView speed, cheat;
+    private final TextView state, speed, cheat;
     private AlertDialog dialog;
     private boolean closed;
     private int pendingSlot = -1;
@@ -60,12 +59,8 @@ final class QuickControls {
         strip.setGravity(Gravity.CENTER_VERTICAL);
         strip.setFocusable(false);
         strip.setClickable(false);
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            final int index = i;
-            slots[i] = button(String.valueOf(i + 1), android.R.drawable.ic_menu_save,
-                    "Save State " + (i + 1), 40);
-            slots[i].setOnClickListener(v -> openSlot(index));
-        }
+        state = button("State", android.R.drawable.ic_menu_save, "Save State, 5 slots", 49);
+        state.setOnClickListener(v -> openStatePicker());
         speed = button("1×", android.R.drawable.ic_media_ff, "Cycle speed (1 to 4 times)", 44);
         speed.setOnClickListener(v -> {
             if (!ready()) return;
@@ -136,11 +131,10 @@ final class QuickControls {
     }
 
     private void refreshSlots() {
-        for (int i = 0; i < SLOT_COUNT; i++) {
-            boolean filled = exists(file(i));
-            slots[i].setBackground(background(filled));
-            slots[i].setContentDescription("Save State " + (i + 1) + (filled ? ", saved" : ", empty"));
-        }
+        boolean filled = false;
+        for (int i = 0; i < SLOT_COUNT; i++) filled |= exists(file(i));
+        state.setBackground(background(filled));
+        state.setContentDescription("Save State, 5 slots" + (filled ? ", saved states available" : ""));
     }
 
     private boolean ready() {
@@ -168,30 +162,73 @@ final class QuickControls {
         next.show();
     }
 
-    private void openSlot(int idx) {
+    private void openStatePicker() {
         if (!ready() || dialog != null) return;
         if (pendingSlot >= 0) {
             toast("Previous state operation is waiting");
             return;
         }
-        final File f = file(idx);
-        final boolean filled = exists(f);
-        String stamp = filled
-                ? DateFormat.getDateFormat(activity).format(new Date(f.lastModified())) + "  "
-                    + DateFormat.getTimeFormat(activity).format(new Date(f.lastModified()))
-                : "Empty slot";
+        // One small HUD icon opens a single scrollable list of all five states.
+        // Every row exposes Save and Load directly, with Load disabled when empty.
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16), dp(4), dp(12), dp(4));
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(false);
+        scroll.addView(list, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         AlertDialog menu = new AlertDialog.Builder(activity)
-                .setTitle("Save State " + (idx + 1))
-                .setMessage(stamp)
-                .setPositiveButton(filled ? "Overwrite" : "Save", (d, w) -> {
-                    if (!filled) request(idx, true);
-                    else confirmOverwrite(idx);
-                })
-                .setNeutralButton("Load", (d, w) -> request(idx, false))
-                .setNegativeButton("Cancel", null)
+                .setTitle("Save States")
+                .setView(scroll)
+                .setNegativeButton("Close", null)
                 .create();
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            final int idx = i;
+            File f = file(idx);
+            boolean filled = exists(f);
+            String stamp = filled
+                    ? DateFormat.getDateFormat(activity).format(new Date(f.lastModified())) + "  "
+                        + DateFormat.getTimeFormat(activity).format(new Date(f.lastModified()))
+                    : "Empty slot";
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(3), 0, dp(3));
+            TextView label = new TextView(activity);
+            label.setText("Slot " + (idx + 1) + "\n" + stamp);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setPadding(0, dp(4), dp(6), dp(4));
+            row.addView(label, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button save = new Button(activity);
+            save.setText("Save");
+            save.setAllCaps(false);
+            save.setContentDescription("Save slot " + (idx + 1));
+            save.setMinWidth(dp(64));
+            save.setMinimumWidth(dp(64));
+            save.setOnClickListener(v -> {
+                menu.dismiss();
+                if (exists(file(idx))) confirmOverwrite(idx);
+                else request(idx, true);
+            });
+            row.addView(save, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            Button load = new Button(activity);
+            load.setText("Load");
+            load.setAllCaps(false);
+            load.setContentDescription("Load slot " + (idx + 1));
+            load.setMinWidth(dp(64));
+            load.setMinimumWidth(dp(64));
+            load.setEnabled(filled);
+            load.setOnClickListener(v -> {
+                menu.dismiss();
+                request(idx, false);
+            });
+            row.addView(load, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            list.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         present(menu);
-        menu.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(filled);
     }
 
     private void confirmOverwrite(int idx) {
@@ -222,7 +259,7 @@ final class QuickControls {
         pendingSlot = idx;
         pendingSave = save;
         polls = 0;
-        slots[idx].setText("…");
+        state.setText("…");
         handler.postDelayed(poll, 150);
     }
 
@@ -237,7 +274,7 @@ final class QuickControls {
             }
             boolean success = result == (pendingSave ? 1 : 2);
             int finished = pendingSlot;
-            slots[finished].setText(String.valueOf(finished + 1));
+            state.setText("State");
             pendingSlot = -1;
             refreshSlots();
             toast(success ? (pendingSave ? "Saved slot " : "Loaded slot ") + (finished + 1)

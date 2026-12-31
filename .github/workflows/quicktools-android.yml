@@ -27,7 +27,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Test Android profile file isolation on host
         run: |
-          gcc -D__ANDROID__ -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itests/sdl_stub -Iapp/jni/src/src tests/profile_path_test.c app/jni/src/src/util.c -o /tmp/profile-test
+          gcc -D__ANDROID__ -std=gnu11 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itests/sdl_stub -iquote app/jni/src/src tests/profile_path_test.c app/jni/src/src/util.c -o /tmp/profile-test
           /tmp/profile-test
           git grep -n 'SDL_AndroidGetExternalStoragePath' -- app/jni/src/src || true
       - name: Install Android platform and NDK

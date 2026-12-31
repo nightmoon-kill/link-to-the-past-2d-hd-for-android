@@ -787,7 +787,7 @@ public class MinimapView extends View {
     // Pins live in map_pins.txt next to zelda3.ini, one "world,x,y" per line.
     private void loadPins() {
         try {
-            java.io.File f = new java.io.File(getContext().getExternalFilesDir(null), "map_pins.txt");
+            java.io.File f = new java.io.File(ProfileStorage.activeDirectory(getContext()), "map_pins.txt");
             java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(f));
             String line;
             while ((line = in.readLine()) != null && pinCount < MAX_PINS) {
@@ -814,7 +814,7 @@ public class MinimapView extends View {
 
     private void savePins() {
         try {
-            java.io.File f = new java.io.File(getContext().getExternalFilesDir(null), "map_pins.txt");
+            java.io.File f = new java.io.File(ProfileStorage.activeDirectory(getContext()), "map_pins.txt");
             java.io.FileWriter out = new java.io.FileWriter(f);
             for (int i = 0; i < pinCount; i++)
                 out.write(pinDark[i] + "," + pinX[i] + "," + pinY[i] + "\n");
@@ -1190,7 +1190,7 @@ public class MinimapView extends View {
 
     // The settings-screen save state; slot 0 is reserved for the Autosave option.
     private java.io.File stateFile() {
-        return new java.io.File(getContext().getExternalFilesDir(null), "saves/save1.sav");
+        return new java.io.File(ProfileStorage.activeDirectory(getContext()), "saves/save1.sav");
     }
 
     private void rowFlashSet(int row, String text) {
@@ -1318,7 +1318,7 @@ public class MinimapView extends View {
     }
 
     private java.io.File savesDir() {
-        return new java.io.File(getContext().getExternalFilesDir(null), "saves");
+        return new java.io.File(ProfileStorage.activeDirectory(getContext()), "saves");
     }
 
     /** Re-read which of the picker's slots hold a state, plus their thumbnails. */
@@ -1375,7 +1375,7 @@ public class MinimapView extends View {
     // Rewrite one `key = value` line inside a section of the user's zelda3.ini.
     private void updateIni(String section, String key, String value) {
         try {
-            java.io.File f = new java.io.File(getContext().getExternalFilesDir(null), "zelda3.ini");
+            java.io.File f = new java.io.File(ProfileStorage.activeDirectory(getContext()), "zelda3.ini");
             java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(f));
             StringBuilder sb = new StringBuilder();
             String line, cur = "";
@@ -1409,7 +1409,7 @@ public class MinimapView extends View {
     // Read one `key = value` from a section of the user's zelda3.ini.
     private String readIni(String section, String key) {
         try {
-            java.io.File f = new java.io.File(getContext().getExternalFilesDir(null), "zelda3.ini");
+            java.io.File f = new java.io.File(ProfileStorage.activeDirectory(getContext()), "zelda3.ini");
             java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(f));
             String line, cur = "", v = null;
             while ((line = in.readLine()) != null) {
@@ -1451,7 +1451,7 @@ public class MinimapView extends View {
         String p = readIni("[Sound]", "MSUPath");
         if (p == null || p.isEmpty()) p = "msu/alttp_msu-";
         java.io.File f = p.startsWith("/") ? new java.io.File(p)
-                : new java.io.File(getContext().getExternalFilesDir(null), p);
+                : new java.io.File(ProfileStorage.activeDirectory(getContext()), p);
         boolean isDir = p.endsWith("/");
         java.io.File dir = isDir ? f : f.getParentFile();
         String prefix = isDir ? "" : f.getName();

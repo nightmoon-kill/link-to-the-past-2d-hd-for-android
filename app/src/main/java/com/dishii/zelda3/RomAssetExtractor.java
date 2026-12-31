@@ -13,34 +13,49 @@ final class RomAssetExtractor {
     private static final String US_SHA256 =
             "66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb";
 
+    // SHA-256 metadata only, from the user-supplied Thai Minish Cap Link ROM.
+    private static final String TH_SHA256 =
+            "27cc49475d820513be5d8458790258601781a01f074e00d400bf4ee132f24cc2";
+
     private RomAssetExtractor() {}
 
     static boolean isOriginalUsRom(byte[] rom) {
-        if (rom == null || rom.length != 1048576) return false;
+        return matches(rom, 1048576, US_SHA256);
+    }
+
+    static boolean isThaiRom(byte[] rom) {
+        return matches(rom, 2097152, TH_SHA256);
+    }
+
+    private static boolean matches(byte[] rom, int size, String sha) {
+        if (rom == null || rom.length != size) return false;
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(rom);
             StringBuilder hex = new StringBuilder(64);
             for (byte b : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
-            return US_SHA256.equals(hex.toString());
+            return sha.equals(hex.toString());
         } catch (java.security.NoSuchAlgorithmException e) {
             return false;
         }
     }
 
-    static synchronized byte[] extract(Context context, byte[] rom) throws IOException {
-        if (!isOriginalUsRom(rom)) throw new IOException("Select the original unmodified USA ROM.");
+    static synchronized byte[] extract(Context context, byte[] rom, boolean thai) throws IOException {
+        if (thai ? !isThaiRom(rom) : !isOriginalUsRom(rom)) {
+            throw new IOException(thai ? "Select the supported Thai Minish Cap Link ROM (2 MiB)."
+                    : "Select the original unmodified USA ROM (1 MiB).");
+        }
         try {
             if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
             Python py = Python.getInstance();
             byte[] dat = py.getModule("ooc_rom_extract")
-                    .callAttr("extract", rom, context.getCacheDir().getAbsolutePath())
+                    .callAttr("extract", rom, context.getCacheDir().getAbsolutePath(), thai)
                     .toJava(byte[].class);
             AssetFileValidator.validate(dat);
             return dat;
         } catch (Exception ex) {
             // The underlying extractor may include temporary input paths in an
             // exception. Never echo them or the game's data to logcat.
-            throw new IOException("Could not prepare the selected ROM. Check the original USA file and available device storage.");
+            throw new IOException("Could not prepare the selected ROM. Check the selected profile and available device storage.");
         }
     }
 }

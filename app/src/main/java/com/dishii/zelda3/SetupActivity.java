@@ -1,6 +1,7 @@
 package com.dishii.zelda3;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -8,8 +9,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Log;
 import android.util.TypedValue;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,121 +26,65 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/**
- * Launcher activity. On first run the game assets ({@code zelda3_assets.dat})
- * aren't present, so we ask the user to point us at their Zelda 3 ROM, extract
- * the assets from it once (by applying the bundled {@code zelda3_assets.bps}
- * patch or importing a compatible local asset file), and only then hand off to the SDL {@link MainActivity}. On every
- * later launch the assets already exist and we go straight into the game.
- */
 public class SetupActivity extends Activity {
-
-    private static final String TAG = "Zelda3Setup";
+    private static final String TAG = "ZeldaProfileSetup";
     private static final String ASSETS_DAT = "zelda3_assets.dat";
-    private static final int REQUEST_PICK_ROM = 1001;
-    private static final int REQUEST_PICK_PATCH = 1002;
-    private static final int REQUEST_PICK_ASSETS = 1003;
+    private static final int PICK_US = 1001, PICK_TH = 1002, IMPORT_US = 1003,
+            IMPORT_TH = 1004, PICK_BPS = 1005;
     private static final int MAX_INPUT_SIZE = 16 * 1024 * 1024;
-
-    // A standard headered (.smc) dump is the unheadered ROM plus a 512-byte
-    // copier header; strip it so the patch's CRC check lines up.
-    private static final int ROM_SIZE = 1048576;
-    private static final int COPIER_HEADER = 512;
-
     private final Handler main = new Handler(Looper.getMainLooper());
-
+    private final Button[] selects = new Button[2], plays = new Button[2], imports = new Button[2];
+    private final TextView[] descriptions = new TextView[2];
     private TextView statusView;
-    private Button selectButton;
-    private Button patchButton;
-    private Button importButton;
-    private byte[] selectedPatch;
     private ProgressBar spinner;
+    private Button patchButton;
+    private byte[] selectedPatch;
     private boolean working;
 
-    // Text/font data pulled from a translated ROM the user picked, waiting for
-    // the US ROM so the assets can be built with the translation on top.
-    private TranslationExtractor.Language pendingTranslation;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         CrashLog.install(this);
-
-        try {
-            if (assetsReady()) {
-                launchGame();
-                return;
-            }
-            buildUi();
-        } catch (Throwable e) {
-            // issue #19: an exception here used to be an instant silent close.
-            // Show the trace instead so it can end up in a bug report.
-            Log.e(TAG, "Startup failed", e);
-            CrashLog.report(this, "setup", e);
-            showStartupError(e);
-        }
+        buildUi();
     }
 
-    /** Bare-bones error screen for a startup failure; kept free of anything
-     *  that could itself fail (no custom assets, no second display). */
-    private void showStartupError(Throwable e) {
-        java.io.StringWriter trace = new java.io.StringWriter();
-        e.printStackTrace(new java.io.PrintWriter(trace));
-
-        TextView text = new TextView(this);
-        text.setText("The app failed to start. Please report this at "
-                + "github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android — a copy of the error was "
-                + "saved to Android/data/com.ooc.zelda3hd2d/files/crash.txt\n\n" + trace);
-        text.setTextColor(Color.WHITE);
-        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        text.setTypeface(android.graphics.Typeface.MONOSPACE);
-        int pad = dp(24);
-        text.setPadding(pad, pad, pad, pad);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#101018"));
-        scroll.addView(text);
-        setContentView(scroll);
+    @Override protected void onResume() {
+        super.onResume();
+        if (plays[0] != null) refresh();
     }
 
-    /** The game can boot once a non-empty assets file exists in the files dir. */
-    private boolean assetsReady() {
-        File dir = getExternalFilesDir(null);
-        if (dir == null) {
-            return false;
-        }
+    private File directory(boolean thai) {
+        return ProfileStorage.directory(this, thai);
+    }
+
+    private boolean assetsReady(boolean thai) {
+        File dir = directory(thai);
+        if (dir == null) return false;
         File dat = new File(dir, ASSETS_DAT);
-        return dat.isFile() && dat.length() > 0;
+        return dat.isFile() && dat.length() > 1000;
     }
 
-    private void launchGame() {
+    private void launchGame(boolean thai) {
+        if (working || !assetsReady(thai)) return;
         Intent intent = new Intent(this, MainActivity.class);
-        int display = swapDisplayId();
+        intent.putExtra(ProfileStorage.EXTRA_THAI, thai);
+        int display = swapDisplayId(thai);
         if (display != -1 && Build.VERSION.SDK_INT >= 26) {
-            android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
-            options.setLaunchDisplayId(display);
             try {
+                android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(display);
                 startActivity(intent, options.toBundle());
                 finish();
                 return;
             } catch (RuntimeException e) {
-                // some firmwares refuse app launches on the secondary display;
-                // fall through to a normal launch rather than dying at startup
-                Log.w(TAG, "Launch on display " + display + " refused", e);
+                Log.w(TAG, "Launch on selected display refused", e);
             }
         }
         startActivity(intent);
         finish();
     }
 
-    /**
-     * With SecondScreenSwap = 1 in zelda3.ini the game runs on the secondary
-     * display (e.g. the Thor's bottom screen) and the companion map takes the
-     * main one. Returns the display to launch the game on, or -1 for the
-     * default launch (flag off, no ini yet, or no second display attached).
-     */
-    private int swapDisplayId() {
-        File dir = getExternalFilesDir(null);
+    private int swapDisplayId(boolean thai) {
+        File dir = ProfileStorage.directory(this, thai);
         if (dir == null || !readIniBool(new File(dir, "zelda3.ini"), "[General]", "SecondScreenSwap")) {
             return -1;
         }
@@ -173,353 +118,201 @@ public class SetupActivity extends Activity {
         return false;
     }
 
-    // ---- UI (built in code to avoid pulling in layout/androidx deps) ----
 
-    private void buildUi() {
-        int pad = dp(24);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.parseColor("#101018"));
-        root.setPadding(pad, pad, pad, pad);
-
-        TextView title = new TextView(this);
-        title.setText("Welcome to Zelda 3");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-
-        TextView blurb = new TextView(this);
-        blurb.setText("Select your own original USA SNES ROM (.sfc or .smc). "
-                + "The app prepares the game data locally on your device. No separate patch or "
-                + "game asset file is needed. Please allow the one-time setup to finish.\n\n"
-                + "If migrating from an existing compatible installation, you can also import your own assets file. "
-                + "For fan translations, choose the translation first, then the original US ROM.");
-        blurb.setTextColor(Color.parseColor("#C8C8D0"));
-        blurb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        blurb.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams blurbLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blurbLp.topMargin = dp(16);
-        blurb.setLayoutParams(blurbLp);
-        root.addView(blurb);
-
-        selectButton = new Button(this);
-        selectButton.setText("Select ROM");
-        selectButton.setAllCaps(false);
-        selectButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        btnLp.topMargin = dp(28);
-        selectButton.setLayoutParams(btnLp);
-        selectButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickRom();
-            }
-        });
-        root.addView(selectButton);
-
-        patchButton = new Button(this);
-        patchButton.setText("Advanced: select your own extraction patch (.bps)");
-        patchButton.setAllCaps(false);
-        patchButton.setOnClickListener(v -> pickFile(REQUEST_PICK_PATCH));
-        root.addView(patchButton);
-
-        importButton = new Button(this);
-        importButton.setText("Import existing game assets (.dat)");
-        importButton.setAllCaps(false);
-        importButton.setOnClickListener(v -> pickFile(REQUEST_PICK_ASSETS));
-        root.addView(importButton);
-
-        spinner = new ProgressBar(this);
-        spinner.setVisibility(View.GONE);
-        LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        spinLp.topMargin = dp(20);
-        spinner.setLayoutParams(spinLp);
-        root.addView(spinner);
-
-        statusView = new TextView(this);
-        statusView.setTextColor(Color.parseColor("#FF8A80"));
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        statusView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statusLp.topMargin = dp(20);
-        statusView.setLayoutParams(statusLp);
-        root.addView(statusView);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(root);
-        setContentView(scroll);
+    private int dp(int size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
     }
 
-    private void pickRom() {
-        pickFile(REQUEST_PICK_ROM);
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        view.setTextColor(color);
+        return view;
+    }
+
+    private Button button(String value) {
+        Button b = new Button(this);
+        b.setText(value);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        return b;
+    }
+
+    private void buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(24), dp(18), dp(24), dp(18));
+        root.setBackgroundColor(0xff101814);
+
+        TextView title = text("Zelda LTTPHD2D", 26, Color.WHITE);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
+        TextView subtitle = text("Ver 0.1 By นักป้ายยา", 14, 0xffb0c6b7);
+        subtitle.setGravity(Gravity.CENTER);
+        root.addView(subtitle);
+
+        LinearLayout profiles = new LinearLayout(this);
+        profiles.setOrientation(LinearLayout.VERTICAL);
+        root.addView(profiles);
+        for (int i = 0; i < 2; i++) {
+            final boolean thai = i == 1;
+            final int idx = i;
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xff1b2922);
+            bg.setCornerRadius(dp(12));
+            panel.setBackground(bg);
+            LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            panelParams.topMargin = dp(10);
+            profiles.addView(panel, panelParams);
+
+            TextView label = text(thai ? "TH — ภาษาไทย (Minish Cap Link)" : "US — English", 18, Color.WHITE);
+            label.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            panel.addView(label);
+            descriptions[i] = text("", 13, 0xffb7c5ba);
+            panel.addView(descriptions[i]);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            panel.addView(row);
+            selects[i] = button(thai ? "Select TH ROM" : "Select US ROM");
+            selects[i].setOnClickListener(v -> confirmPick(thai, thai ? PICK_TH : PICK_US));
+            row.addView(selects[i], new LinearLayout.LayoutParams(0, -2, 1));
+            plays[i] = button(thai ? "Play TH" : "Play US");
+            plays[i].setOnClickListener(v -> launchGame(thai));
+            row.addView(plays[i], new LinearLayout.LayoutParams(0, -2, 1));
+            imports[i] = button("Import .dat");
+            imports[i].setOnClickListener(v -> confirmPick(thai, thai ? IMPORT_TH : IMPORT_US));
+            panel.addView(imports[i], new LinearLayout.LayoutParams(-2, -2));
+        }
+
+        patchButton = button("Advanced: select US extraction patch (.bps)");
+        patchButton.setOnClickListener(v -> pickFile(PICK_BPS));
+        root.addView(patchButton);
+        spinner = new ProgressBar(this);
+        spinner.setVisibility(View.GONE);
+        root.addView(spinner, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        statusView = text("Choose your own ROM once for each profile. Saves and settings are separate.", 14, 0xffb9f6ca);
+        root.addView(statusView);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
+        refresh();
+    }
+
+    private void refresh() {
+        for (int i = 0; i < 2; i++) {
+            boolean thai = i == 1, ready = assetsReady(thai);
+            descriptions[i].setText(ready ? "Ready to play · separate saves"
+                    : thai ? "Choose the supported 2 MiB Thai ROM (.sfc/.smc)"
+                    : "Choose the original USA 1 MiB ROM (.sfc/.smc)");
+            selects[i].setText(ready ? (thai ? "Replace TH ROM" : "Replace US ROM")
+                    : (thai ? "Select TH ROM" : "Select US ROM"));
+            selects[i].setEnabled(!working);
+            plays[i].setEnabled(!working && ready);
+            imports[i].setEnabled(!working);
+        }
+        patchButton.setEnabled(!working);
+        spinner.setVisibility(working ? View.VISIBLE : View.GONE);
+    }
+
+    private void confirmPick(boolean thai, int request) {
+        if (working) return;
+        if (!assetsReady(thai)) {
+            pickFile(request);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Replace " + (thai ? "TH" : "US") + " game data?")
+                .setMessage("Existing saves are retained. A different ROM can make old states incompatible. Back up your saves first.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Replace", (d, w) -> pickFile(request))
+                .show();
     }
 
     private void pickFile(int request) {
-        String action = Build.VERSION.SDK_INT >= 19
-                ? Intent.ACTION_OPEN_DOCUMENT
-                : Intent.ACTION_GET_CONTENT;
-        Intent intent = new Intent(action);
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        try {
-            startActivityForResult(intent, request);
-        } catch (android.content.ActivityNotFoundException e) {
-            setStatus("No file picker available on this device.");
-        }
+        try { startActivityForResult(intent, request); }
+        catch (android.content.ActivityNotFoundException e) { status("No file picker available.", true); }
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null || working) return;
-        if (requestCode == REQUEST_PICK_ROM) {
-            extractInBackground(data.getData());
-        } else if (requestCode == REQUEST_PICK_PATCH || requestCode == REQUEST_PICK_ASSETS) {
-            importInBackground(requestCode, data.getData());
-        }
-    }
-
-    private void extractInBackground(final Uri romUri) {
-        if (working) {
-            return;
-        }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null || working) return;
+        if (request != PICK_US && request != PICK_TH && request != IMPORT_US &&
+                request != IMPORT_TH && request != PICK_BPS) return;
+        final Uri uri = data.getData();
+        final boolean thai = request == PICK_TH || request == IMPORT_TH;
         working = true;
-        setPrompt("Preparing game files locally. This may take a minute on first launch.");
-        spinner.setVisibility(View.VISIBLE);
-        setButtonsEnabled(false);
-
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String error = null, prompt = null;
-                try {
-                    prompt = extract(romUri);
-                } catch (BpsPatcher.BpsException e) {
-                    error = e.getMessage();
-                } catch (TranslationExtractor.RomException e) {
-                    error = e.getMessage();
-                } catch (IOException e) {
-                    Log.e(TAG, "ROM extraction failed", e);
-                    error = "Couldn't read that file: " + e.getMessage();
-                } catch (Exception e) {
-                    Log.e(TAG, "ROM extraction failed", e);
-                    error = "Something went wrong: " + e.getMessage();
-                }
-                final String resultError = error, resultPrompt = prompt;
-                main.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        working = false;
-                        spinner.setVisibility(View.GONE);
-                        setButtonsEnabled(true);
-                        if (resultError != null) {
-                            setStatus(resultError);
-                        } else if (resultPrompt != null) {
-                            setPrompt(resultPrompt);
-                        } else {
-                            launchGame();
-                        }
-                    }
-                });
-            }
-        }, "rom-extract").start();
-    }
-
-    /**
-     * Read the original ROM and convert it locally to the engine asset format.
-     * A ROM that isn't the US one is treated as a translation romhack: its
-     * text is stashed and a prompt (the return value, null when the assets
-     * were written) asks for the US ROM, which everything else is built from.
-     */
-    private String extract(Uri romUri)
-            throws IOException, BpsPatcher.BpsException, TranslationExtractor.RomException {
-        File dir = getExternalFilesDir(null);
-        if (dir == null) {
-            throw new IOException("external storage unavailable");
-        }
-        dir.mkdirs();
-
-        byte[] rom = readUri(romUri);
-        rom = stripCopierHeader(rom);
-
-        byte[] dat;
-        if (selectedPatch != null) {
-            if (!BpsPatcher.matchesSource(rom, selectedPatch)) {
-                pendingTranslation = TranslationExtractor.extract(rom);
-                return "Found " + pendingTranslation.displayName
-                        + ".\n\nNow select your original unpatched US ROM.";
-            }
-            dat = BpsPatcher.apply(rom, selectedPatch);
-        } else {
-            if (!RomAssetExtractor.isOriginalUsRom(rom)) {
-                pendingTranslation = TranslationExtractor.extract(rom);
-                return "Found " + pendingTranslation.displayName
-                        + ".\n\nNow select your original unpatched US ROM.";
-            }
-            dat = RomAssetExtractor.extract(this, rom);
-        }
-        if (pendingTranslation != null) {
-            dat = TranslationExtractor.addLanguage(dat, pendingTranslation);
-        }
-
-        saveAssets(dir, dat);
-
-        if (pendingTranslation != null) {
-            // The assets are already on disk at this point, so a failure to
-            // write the ini must not fail the whole setup - the game still
-            // runs, just in English until Language is set by hand.
-            try {
-                setIniLanguage(dir, pendingTranslation.code);
-            } catch (IOException e) {
-                Log.e(TAG, "extracted the translation but couldn't set Language in zelda3.ini", e);
-            }
-            pendingTranslation = null;
-        }
-        return null;
-    }
-
-    private void setButtonsEnabled(boolean enabled) {
-        selectButton.setEnabled(enabled);
-        patchButton.setEnabled(enabled);
-        importButton.setEnabled(enabled);
-    }
-
-    private void importInBackground(final int request, final Uri uri) {
-        working = true;
-        setButtonsEnabled(false);
-        spinner.setVisibility(View.VISIBLE);
-        setStatus("");
+        status("Preparing " + (thai ? "TH" : "US") + " game data locally…", false);
+        refresh();
         new Thread(() -> {
             String error = null;
             try {
                 byte[] input = readUri(uri);
-                if (request == REQUEST_PICK_PATCH) {
+                if (request == PICK_BPS) {
                     BpsPatcher.validatePatch(input);
                     selectedPatch = input;
-                    pendingTranslation = null;
                 } else {
-                    File dir = getExternalFilesDir(null);
-                    if (dir == null) throw new IOException("External storage is unavailable.");
-                    dir.mkdirs();
-                    saveAssets(dir, input);
+                    File dir = directory(thai);
+                    if (dir == null || (!dir.isDirectory() && !dir.mkdirs()))
+                        throw new IOException("Profile storage unavailable.");
+                    byte[] dat;
+                    if (request == IMPORT_US || request == IMPORT_TH) {
+                        dat = input;
+                    } else {
+                        byte[] rom = stripCopierHeader(input);
+                        if (!thai && selectedPatch != null) {
+                            if (!BpsPatcher.matchesSource(rom, selectedPatch))
+                                throw new IOException("This ROM does not match the selected extraction patch.");
+                            dat = BpsPatcher.apply(rom, selectedPatch);
+                        } else {
+                            dat = RomAssetExtractor.extract(this, rom, thai);
+                        }
+                    }
+                    saveAssets(dir, dat);
                 }
             } catch (Exception e) {
-                error = e.getMessage() == null ? "Invalid or unreadable file." : e.getMessage();
+                error = e.getMessage() == null ? "Could not prepare the selected file." : e.getMessage();
+                Log.w(TAG, "Profile setup failed: " + e.getClass().getSimpleName());
             }
-            final String resultError = error;
+            final String failure = error;
             main.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 working = false;
-                spinner.setVisibility(View.GONE);
-                setButtonsEnabled(true);
-                if (resultError != null) {
-                    setStatus(resultError);
-                } else if (request == REQUEST_PICK_PATCH) {
-                    setPrompt("Advanced local extraction patch selected. Now choose your original US ROM.");
-                } else {
-                    launchGame();
-                }
+                refresh();
+                if (failure != null) status(failure, true);
+                else if (request == PICK_BPS) status("US extraction patch selected. Select the matching ROM.", false);
+                else status((thai ? "TH" : "US") + " ready. Tap Play " + (thai ? "TH" : "US") + ".", false);
             });
-        }, "local-file-import").start();
+        }, "profile-extract").start();
+    }
+
+    private byte[] stripCopierHeader(byte[] rom) {
+        if (rom.length == 1048576 + 512 || rom.length == 2097152 + 512)
+            return java.util.Arrays.copyOfRange(rom, 512, rom.length);
+        return rom;
     }
 
     private void saveAssets(File dir, byte[] dat) throws IOException {
         AssetFileValidator.validate(dat);
-        // Write to a temp file first so a crash mid-write can't leave a
-        // truncated assets file that would look "ready" next launch.
-        File out = new File(dir, ASSETS_DAT);
-        File tmp = new File(dir, ASSETS_DAT + ".tmp");
-        FileOutputStream fos = new FileOutputStream(tmp);
-        try {
-            fos.write(dat);
-            fos.getFD().sync();
-        } finally {
-            fos.close();
+        File out = new File(dir, ASSETS_DAT), tmp = new File(dir, ASSETS_DAT + ".tmp");
+        try (FileOutputStream stream = new FileOutputStream(tmp)) {
+            stream.write(dat);
+            stream.getFD().sync();
         }
+        // Atomic replacement without deleting the previous asset file on failure.
         if (!tmp.renameTo(out)) {
-            // renameTo can fail if the target exists on some filesystems.
-            out.delete();
-            if (!tmp.renameTo(out)) {
-                tmp.delete();
-                throw new IOException("couldn't save the assets file");
-            }
+            tmp.delete();
+            throw new IOException("Could not store game assets; the old profile was retained.");
         }
-        Log.i(TAG, "Wrote " + out + " (" + dat.length + " bytes)");
-    }
-
-    /**
-     * Point the game's `Language =` ini setting at the language that was just
-     * added to the assets file. The ini normally gets created on first game
-     * launch (see MainActivity), so seed it from the bundled default here.
-     */
-    private void setIniLanguage(File dir, String code) throws IOException {
-        File ini = new File(dir, "zelda3.ini");
-        String text;
-        if (ini.isFile()) {
-            byte[] raw = new byte[(int) ini.length()];
-            java.io.FileInputStream fis = new java.io.FileInputStream(ini);
-            try {
-                new java.io.DataInputStream(fis).readFully(raw);
-            } finally {
-                fis.close();
-            }
-            text = new String(raw, "UTF-8");
-        } else {
-            text = new String(readAsset("zelda3.ini"), "UTF-8");
-        }
-
-        String line = "Language = " + code;
-        String[] lines = text.split("\n", -1);
-        boolean hasKey = false;
-        for (String l : lines) {
-            String t = l.trim();
-            if (t.toLowerCase().startsWith("language")
-                    && t.substring("language".length()).trim().startsWith("=")) {
-                hasKey = true;
-            }
-        }
-        StringBuilder sb = new StringBuilder(text.length() + 32);
-        boolean done = false;
-        for (String l : lines) {
-            String t = l.trim();
-            if (!done && hasKey && t.toLowerCase().startsWith("language")
-                    && t.substring("language".length()).trim().startsWith("=")) {
-                l = line;
-                done = true;
-            } else if (!done && !hasKey && t.equalsIgnoreCase("[General]")) {
-                // No Language key yet: put one right below the section header.
-                l = l + "\n" + line;
-                done = true;
-            }
-            sb.append(l).append("\n");
-        }
-        sb.setLength(sb.length() - 1);  // undo the extra newline from the last split part
-        if (!done) {
-            sb.append("\n[General]\n").append(line).append("\n");
-        }
-        FileOutputStream fos = new FileOutputStream(ini);
-        try {
-            fos.write(sb.toString().getBytes("UTF-8"));
-        } finally {
-            fos.close();
-        }
-        Log.i(TAG, "Set " + line + " in " + ini);
-    }
-
-    // Drop a 512-byte SNES copier header if the file carries one.
-    private byte[] stripCopierHeader(byte[] rom) {
-        if (rom.length == ROM_SIZE + COPIER_HEADER && (rom.length % 1024) == COPIER_HEADER) {
-            byte[] trimmed = new byte[ROM_SIZE];
-            System.arraycopy(rom, COPIER_HEADER, trimmed, 0, ROM_SIZE);
-            return trimmed;
-        }
-        return rom;
     }
 
     private byte[] readUri(Uri uri) throws IOException {
@@ -555,18 +348,9 @@ public class SetupActivity extends Activity {
         return bos.toByteArray();
     }
 
-    private void setStatus(String text) {
-        statusView.setTextColor(Color.parseColor("#FF8A80"));
-        statusView.setText(text);
-    }
 
-    /** Like setStatus but for the next-step prompt, so it doesn't read as an error. */
-    private void setPrompt(String text) {
-        statusView.setTextColor(Color.parseColor("#B9F6CA"));
-        statusView.setText(text);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    private void status(String value, boolean error) {
+        statusView.setTextColor(error ? 0xffffa49d : 0xffb9f6ca);
+        statusView.setText(value);
     }
 }

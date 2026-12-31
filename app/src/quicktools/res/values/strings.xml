@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">Zelda 2D-HD Tools</string>
+    <string name="app_name">Zelda LTTPHD2D</string>
+    <item type="drawable" name="app_icon">@drawable/quicktools_icon</item>
 </resources>

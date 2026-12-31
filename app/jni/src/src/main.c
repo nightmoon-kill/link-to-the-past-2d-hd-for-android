@@ -59,7 +59,7 @@ static void OpenOneGamepad(int i);
 static void HandleVolumeAdjustment(int volume_adjustment);
 static bool AssetsFit(void);
 static void LoadAssets();
-static void SwitchDirectory();
+static void SwitchDirectory(bool thai_profile);
 
 enum {
   kDefaultFullscreen = 0,
@@ -472,12 +472,19 @@ void OpenGLRenderer_Create(struct RendererFuncs *funcs, bool use_opengl_es);
 //#undef main
 int main(int argc, char** argv) {
   argc--, argv++;
+  bool thai_profile = false;
+#ifdef __ANDROID__
+  if (argc >= 1 && strcmp(argv[0], "--profile-th") == 0) {
+    thai_profile = true;
+    argc--, argv++;
+  }
+#endif
   const char *config_file = NULL;
   if (argc >= 2 && strcmp(argv[0], "--config") == 0) {
     config_file = argv[1];
     argc -= 2, argv += 2;
   } else {
-    SwitchDirectory();
+    SwitchDirectory(thai_profile);
   }
 
   ParseConfigFile(config_file);
@@ -690,6 +697,7 @@ int main(int argc, char** argv) {
       g_audiobuffer_cur = g_audiobuffer_end = g_audiobuffer;
     SDL_UnlockMutex(g_audio_mutex);
     Hd2dLanguage_Frame();
+    QuickControls_SetTitleScreen(main_module_index == 0 && submodule_index >= 5 && submodule_index <= 8);
     if (g_paused != audiopaused) {
       audiopaused = g_paused;
       if (device)
@@ -1222,11 +1230,13 @@ static bool UseFolder(const char *home, const char *inside) {
 }
 
 // Go some steps up and find zelda3.ini
-static void SwitchDirectory() {
+static void SwitchDirectory(bool thai_profile) {
 #ifdef __ANDROID__
   const char *external = SDL_AndroidGetExternalStoragePath();
   if (!external || chdir(external) != 0)
     Die("Cannot open the Android app data directory");
+  if (thai_profile && chdir("profiles/th") != 0)
+    Die("Cannot open the Thai profile data directory");
   return;
 #endif
   char buf[4096];

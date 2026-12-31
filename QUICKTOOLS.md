@@ -1,9 +1,9 @@
-# Quick Controls test build
+# Zelda LTTPHD2D v0.1 — Quick Controls
 
 Based on JayFiraja's Retroid Pocket Duo fork at commit
 `678bdbc463287b9afbce3e76942fefd1b83c6acb`. All upstream and fork credits
 and license notices remain intact. No original ROM, soundtrack or extracted
-game-data file is bundled. Choose your own compatible USA ROM on first launch.
+game-data file is bundled. Choose your own compatible USA or verified Thai Minish Cap Link ROM in the corresponding profile on first launch. The US profile keeps the legacy files directory and the TH profile uses profiles/th, with separate saves and settings.
 
 ## Controls
 

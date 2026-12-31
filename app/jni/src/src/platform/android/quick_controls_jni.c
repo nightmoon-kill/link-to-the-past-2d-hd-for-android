@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 
 static atomic_int ready;
+static atomic_int title_screen;
 static atomic_int speed = 1;
 static atomic_uint cheats;
 static atomic_int request;
@@ -12,6 +13,7 @@ static atomic_int result;
 void QuickControls_SetReady(bool value) {
   if (!value) {
     atomic_store(&ready, 0);
+    atomic_store(&title_screen, 0);
     atomic_store(&speed, 1);
     atomic_store(&cheats, 0);
     atomic_store(&request, 0);
@@ -19,6 +21,10 @@ void QuickControls_SetReady(bool value) {
   } else {
     atomic_store(&ready, 1);
   }
+}
+void QuickControls_SetTitleScreen(bool value) { atomic_store(&title_screen, value); }
+JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_QuickControls_nativeIsTitleScreen(JNIEnv *env, jclass cls) {
+  return atomic_load(&ready) && atomic_load(&title_screen) ? JNI_TRUE : JNI_FALSE;
 }
 int QuickControls_Speed(void) { return atomic_load(&speed); }
 unsigned QuickControls_Cheats(void) { return atomic_load(&cheats); }

@@ -16,6 +16,7 @@ enum {
 int QuickControls_Speed(void);
 unsigned QuickControls_Cheats(void);
 void QuickControls_SetReady(bool ready);
+void QuickControls_SetTitleScreen(bool value);
 // 0 = none, 1 = save succeeded, 2 = load succeeded, -1 = failed.
 int QuickControls_ProcessState(void);
 bool QuickControls_SaveLoadSlot(int slot, bool save);
@@ -23,6 +24,7 @@ bool QuickControls_SaveLoadSlot(int slot, bool save);
 static inline int QuickControls_Speed(void) { return 1; }
 static inline unsigned QuickControls_Cheats(void) { return 0; }
 static inline void QuickControls_SetReady(bool ready) { (void)ready; }
+static inline void QuickControls_SetTitleScreen(bool value) { (void)value; }
 static inline int QuickControls_ProcessState(void) { return 0; }
 #endif
 #endif

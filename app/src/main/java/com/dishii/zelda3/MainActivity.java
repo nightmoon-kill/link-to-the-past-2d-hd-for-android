@@ -25,6 +25,46 @@ public class MainActivity extends SDLActivity {
 
     private SecondScreenPresentation secondScreen;
     private QuickControls quickControls;
+    private boolean thaiProfile;
+    private boolean returningToChooser;
+
+    @Override
+    protected String[] getArguments() {
+        return thaiProfile ? new String[] {"--profile-th"} : new String[0];
+    }
+
+    private File profileDirectory() {
+        return ProfileStorage.directory(this, thaiProfile);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(ProfileStorage.EXTRA_THAI, false) != thaiProfile) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Switch ROM profile?")
+                    .setMessage("Save your current game first. Exit to the profile chooser to switch between US and TH.")
+                    .setNegativeButton("Keep playing", null)
+                    .setPositiveButton("Exit to chooser", (d, w) -> returnToChooser())
+                    .show();
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Return to profile chooser?")
+                .setMessage("Save your progress before exiting.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Exit", (d, w) -> returnToChooser())
+                .show();
+    }
+
+    private void returnToChooser() {
+        if (returningToChooser) return;
+        returningToChooser = true;
+        finish();
+    }
     private DisplayManager displayManager;
     // True while we've deliberately dismissed the presentation because the
     // activity left the foreground; tells the dismiss-recovery logic not to
@@ -57,9 +97,9 @@ public class MainActivity extends SDLActivity {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (secondScreen != null) {
-                secondScreen.dumpToFile(new File(getExternalFilesDir(null), "second_screen.png"));
+                secondScreen.dumpToFile(new File(profileDirectory(), "second_screen.png"));
             } else if (CompanionActivity.instance != null) {
-                CompanionActivity.instance.dumpToFile(new File(getExternalFilesDir(null), "second_screen.png"));
+                CompanionActivity.instance.dumpToFile(new File(profileDirectory(), "second_screen.png"));
             }
             byte[] b = new byte[256];
             try {
@@ -71,6 +111,8 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        thaiProfile = getIntent().getBooleanExtra(ProfileStorage.EXTRA_THAI, false);
+        ProfileStorage.activate(thaiProfile);
         super.onCreate(savedInstanceState);
         CrashLog.install(this);
         if (!mBrokenLibraries && mLayout instanceof android.widget.RelativeLayout) {
@@ -100,7 +142,7 @@ public class MainActivity extends SDLActivity {
         // Check if external storage is available
         if (isExternalStorageWritable()) {
             // Get the root directory of the external storage
-            File externalDir = getExternalFilesDir(null);
+            File externalDir = profileDirectory();
 
             if (externalDir != null) {
 
@@ -120,7 +162,7 @@ public class MainActivity extends SDLActivity {
                 //copy reference saves and config to external data dir so user can change if needed.
 
                 try {
-                    AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", getExternalFilesDir(null).getAbsolutePath() + "/saves/ref");
+                    AssetCopyUtil.copyAssetsToExternal(this, "saves/ref", profileDirectory().getAbsolutePath() + "/saves/ref");
                     if (configFile.createNewFile()) {
                         InputStream inputStream;
                         try {
@@ -268,6 +310,17 @@ public class MainActivity extends SDLActivity {
             displayManager.unregisterDisplayListener(displayListener);
         }
         super.onDestroy();
+        // SDL's native static state belongs to this dedicated game process.
+        // Terminate only after its thread has joined; the launcher lives in
+        // the normal app process and can safely start a fresh ROM profile.
+        if (isFinishing()) {
+            if (returningToChooser) {
+                Intent chooser = new Intent(this, SetupActivity.class);
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                startActivity(chooser);
+            }
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
     }
 
     private void writeDataToFile(File file,InputStream inputStream) {

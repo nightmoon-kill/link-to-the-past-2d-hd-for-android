@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -33,6 +34,7 @@ final class QuickControls {
 
     // JNI methods never run game logic or touch RAM on the Android UI thread.
     private static native boolean nativeReady();
+    private static native boolean nativeIsTitleScreen();
     private static native int nativeSetSpeed(int speed);
     private static native int nativeGetSpeed();
     private static native int nativeGetCheats();
@@ -44,7 +46,7 @@ final class QuickControls {
     private final RelativeLayout parent;
     private final LinearLayout strip;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final TextView state, speed, cheat;
+    private final TextView state, speed, cheat, titleCredit;
     private AlertDialog dialog;
     private boolean closed;
     private int pendingSlot = -1;
@@ -77,9 +79,36 @@ final class QuickControls {
         lp.setMargins(dp(4), dp(4), dp(8), dp(8));
         parent.addView(strip, lp);
         strip.bringToFront();
+        titleCredit = new TextView(activity);
+        titleCredit.setText("Ver 0.1 By นักป้ายยา");
+        titleCredit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        titleCredit.setTextColor(0xebffffff);
+        titleCredit.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        titleCredit.setShadowLayer(dp(2), 0, dp(1), 0xf0000000);
+        titleCredit.setFocusable(false);
+        titleCredit.setClickable(false);
+        titleCredit.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams creditLp = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        creditLp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        creditLp.addRule(RelativeLayout.ALIGN_PARENT_START);
+        creditLp.setMargins(dp(12), 0, 0, dp(12));
+        parent.addView(titleCredit, creditLp);
+        titleCredit.bringToFront();
+        handler.post(titlePoll);
         // Do not steal hardware controller or keyboard focus from SDL.
         refreshSlots();
     }
+
+    private final Runnable titlePoll = new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            boolean show = false;
+            try { show = nativeIsTitleScreen(); } catch (UnsatisfiedLinkError ignored) {}
+            titleCredit.setVisibility(show ? View.VISIBLE : View.GONE);
+            handler.postDelayed(this, 200);
+        }
+    };
 
     private int dp(float n) {
         return Math.round(n * activity.getResources().getDisplayMetrics().density);
@@ -122,7 +151,7 @@ final class QuickControls {
     }
 
     private File file(int i) {
-        File base = activity.getExternalFilesDir(null);
+        File base = ProfileStorage.activeDirectory(activity);
         return base == null ? null : new File(base, "saves/save" + (FIRST_SLOT + i) + ".sav");
     }
 
@@ -314,5 +343,6 @@ final class QuickControls {
         handler.removeCallbacksAndMessages(null);
         if (dialog != null) dialog.dismiss();
         parent.removeView(strip);
+        parent.removeView(titleCredit);
     }
 }

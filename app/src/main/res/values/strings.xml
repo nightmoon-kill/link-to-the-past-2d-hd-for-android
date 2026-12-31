@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Link to the Past 2D-HD</string>
+    <item type="drawable" name="app_icon">@mipmap/ic_launcher</item>
 </resources>

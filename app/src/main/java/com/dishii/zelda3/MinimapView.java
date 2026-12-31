@@ -181,9 +181,9 @@ public class MinimapView extends View {
         "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "START", "A", "B", "X", "Y", "L", "R",
     };
 
-    // save-state picker (SAVE STATES sub-screen): four slots of its own, from
+    // save-state picker (SAVE STATES sub-screen): five slots shared with Quick Controls, from
     // saves/save2.sav up - slot 0 is the autosave and slot 1 the quick save.
-    private static final int STATE_SLOT0 = 2, STATE_SLOTS = 4;
+    private static final int STATE_SLOT0 = 2, STATE_SLOTS = 5;
     private boolean statesMode = false;
     private final RectF statesBackR = new RectF();
     private final RectF[] stateSaveR = new RectF[STATE_SLOTS], stateLoadR = new RectF[STATE_SLOTS];
@@ -1206,7 +1206,7 @@ public class MinimapView extends View {
 
     // ---------- save states ----------
 
-    // The SAVE STATES sub-screen: four slots, each showing the frame it was
+    // The SAVE STATES sub-screen: five slots, each showing the frame it was
     // saved on with its own SAVE and LOAD button.
     private void drawStatesPanel(Canvas c, RectF r) {
         drawText(c, "SAVE STATES", r.centerX() - textWidth("SAVE STATES", 3 * u) / 2, r.top + 18 * u, 3 * u);

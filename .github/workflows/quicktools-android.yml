@@ -1,0 +1,47 @@
+name: Quick Controls ARM64 APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/quicktools-android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Install Android platform and NDK
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+      - name: Build ARM64 test APK
+        run: |
+          chmod +x gradlew
+          ./gradlew -PquickTools :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify and name APK
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-2D-HD-QuickTools-2.0.2-ARM64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
+          unzip -l dist/*.apk | grep 'lib/arm64-v8a/libmain.so'
+          if unzip -Z1 dist/*.apk | grep -Ei '\.(sfc|smc|spc|msu|pcm)$|zelda3_assets\.dat$'; then
+            echo "Unexpected original game data in APK"
+            exit 1
+          fi
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zelda-2D-HD-QuickTools-ARM64
+          path: dist/
+          retention-days: 30

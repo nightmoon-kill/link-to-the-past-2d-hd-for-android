@@ -24,6 +24,7 @@ public class MainActivity extends SDLActivity {
     private static final String TAG = "Zelda3SecondScreen";
 
     private SecondScreenPresentation secondScreen;
+    private QuickControls quickControls;
     private DisplayManager displayManager;
     // True while we've deliberately dismissed the presentation because the
     // activity left the foreground; tells the dismiss-recovery logic not to
@@ -72,6 +73,9 @@ public class MainActivity extends SDLActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         CrashLog.install(this);
+        if (!mBrokenLibraries && mLayout instanceof android.widget.RelativeLayout) {
+            quickControls = new QuickControls(this, (android.widget.RelativeLayout) mLayout);
+        }
 
         // None of the second-screen setup is worth dying for: if any of it
         // throws on unfamiliar hardware (issue #19: instant close at launch on
@@ -255,6 +259,7 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (quickControls != null) quickControls.close();
         try {
             unregisterReceiver(dumpReceiver);
         } catch (IllegalArgumentException ignored) {}

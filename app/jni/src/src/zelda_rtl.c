@@ -15,6 +15,7 @@
 #include "audio.h"
 #include "assets.h"
 #include "android_logging.h"
+#include "quick_controls.h"
 /*
  * The saving functions have been rewritten in this file to support saving to external storage on android.
  */
@@ -737,6 +738,34 @@ int InputStateReadFromFile() {
 }
 #endif
 
+static void QuickCheatByte(uint32 addr, uint8 value) {
+  if (g_ram[addr] == value) return;
+  g_ram[addr] = value;
+  EmuSyncMemoryRegion(&g_ram[addr], 1);
+  StateRecorder_RecordPatchByte(&state_recorder, addr, &value, 1);
+}
+
+static void QuickApplyCheats(void) {
+  unsigned mask = QuickControls_Cheats();
+  // Apply only during regular dungeon/overworld play, never file select,
+  // cutscenes, transitions or replay. Avoid progression/equipment mutations.
+  if (!mask || (main_module_index != 7 && main_module_index != 9) ||
+      submodule_index != 0) return;
+  if ((mask & QC_HEALTH) && link_health_capacity > 0 && link_health_capacity <= 160)
+    QuickCheatByte(0xf36d, link_health_capacity);
+  if (mask & QC_MAGIC) QuickCheatByte(0xf36e, 0x80);
+  if (mask & QC_RUPEES) {
+    QuickCheatByte(0xf360, 0xe7);
+    QuickCheatByte(0xf361, 3);
+  }
+  if ((mask & QC_BOMBS) && link_bomb_upgrades <= 7)
+    QuickCheatByte(0xf343, link_bomb_upgrades == 7 ? 50 : 10 + 5 * link_bomb_upgrades);
+  if ((mask & QC_ARROWS) && link_arrow_upgrades <= 7)
+    QuickCheatByte(0xf377, link_arrow_upgrades == 7 ? 70 : 30 + 5 * link_arrow_upgrades);
+  if ((mask & QC_KEYS) && player_is_indoors && link_num_keys != 0xff)
+    QuickCheatByte(0xf36f, 9);
+}
+
 bool ZeldaRunFrame(int inputs) {
 
   // Avoid up/down and left/right from being pressed at the same time
@@ -753,6 +782,7 @@ bool ZeldaRunFrame(int inputs) {
   } else {
     //    input_state = InputStateReadFromFile();
     StateRecorder_Record(&state_recorder, inputs);
+    QuickApplyCheats();
 
     // This is whether APUI00 is true or false, this is used by the ancilla code.
     uint8 apui00 = ZeldaIsMusicPlaying();
@@ -893,6 +923,62 @@ void SaveLoadSlot(int cmd, int which) {
     SDL_RWclose(rwops);
   }
 }
+
+#ifdef __ANDROID__
+// Guard the existing deserializer against empty/truncated/incompatible files.
+// The exact native snapshot size comes from the serializer, not a hardcoded ABI.
+// Called inside the audio mutex on the game thread.
+static bool QuickStateValid(SDL_RWops *f) {
+  uint32 hdr[8];
+  if (!f || SDL_RWread(f, hdr, sizeof(hdr), 1) != 1 || hdr[0] != 1) return false;
+  ByteArray sample = { 0 };
+  SaveSnesState(&saveFunc, &sample);
+  const bool snapshot_ok = hdr[6] == sample.size;
+  ByteArray_Destroy(&sample);
+  uint64 expected = sizeof(hdr) + (uint64)hdr[2] + hdr[6] +
+                    ((hdr[5] & 1) ? hdr[6] : 0);
+  Sint64 length = SDL_RWsize(f);
+  // Check replay location, key mask and file size before passing to the engine.
+  return snapshot_ok && hdr[3] <= 0xfff && (hdr[5] >> 1) <= hdr[2] &&
+         hdr[7] <= hdr[1] && hdr[2] <= 64u * 1024u * 1024u &&
+         length >= 0 && (uint64)length == expected && SDL_RWseek(f, 0, RW_SEEK_SET) == 0;
+}
+
+bool QuickControls_SaveLoadSlot(int slot, bool save) {
+  if (slot < QC_FIRST_SLOT || slot >= QC_FIRST_SLOT + QC_SLOT_COUNT) return false;
+  const char *dir = SDL_AndroidGetExternalStoragePath();
+  if (!dir) return false;
+  char path[1024], tmp[1032], png[1024];
+  int n = snprintf(path, sizeof(path), "%s/saves/save%d.sav", dir, slot);
+  if (n < 0 || n >= (int)sizeof(path)) return false;
+  if (!save) {
+    SDL_RWops *f = SDL_RWFromFile(path, "rb");
+    if (!f) return false;
+    bool ok = QuickStateValid(f);
+    if (ok) StateRecorder_Load(&state_recorder, f, false);
+    SDL_RWclose(f);
+    return ok;
+  }
+  snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+  SDL_RWops *f = SDL_RWFromFile(tmp, "wb");
+  if (!f) return false;
+  StateRecorder_Save(&state_recorder, f);
+  bool ok = SDL_RWclose(f) == 0;
+  if (ok) {
+    f = SDL_RWFromFile(tmp, "rb");
+    ok = QuickStateValid(f);
+    if (f) SDL_RWclose(f);
+  }
+  if (ok) ok = rename(tmp, path) == 0;
+  if (!ok) remove(tmp);
+  else {
+    // The lower-screen picker must not display an old screenshot for this state.
+    n = snprintf(png, sizeof(png), "%s/saves/save%d.png", dir, slot);
+    if (n >= 0 && n < (int)sizeof(png)) remove(png);
+  }
+  return ok;
+}
+#endif
 
 typedef struct StateRecoderMultiPatch {
   uint32 count;

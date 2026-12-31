@@ -27,6 +27,7 @@
 #include "load_gfx.h"
 #include "util.h"
 #include "audio.h"
+#include "quick_controls.h"
 #include "android_logging.h"
 #include "hd2d/settings.h"
 #include "hd2d/first_start.h"
@@ -234,9 +235,16 @@ static SDL_mutex *g_audio_mutex;
 static uint8 *g_audiobuffer, *g_audiobuffer_cur, *g_audiobuffer_end;
 static int g_frames_per_block;
 static uint8 g_audio_channels;
+// Protected by g_audio_mutex; the callback is silent while advancing audio on the game thread.
+static int g_quick_speed = 1;
 
 static void SDLCALL AudioCallback(void *userdata, Uint8 *stream, int len) {
   if (SDL_LockMutex(g_audio_mutex)) Die("Mutex lock failed!");
+  if (g_quick_speed > 1) {
+    SDL_memset(stream, 0, len);
+    SDL_UnlockMutex(g_audio_mutex);
+    return;
+  }
   while (len != 0) {
     if (g_audiobuffer_end - g_audiobuffer_cur == 0) {
       ZeldaRenderAudio((int16*)g_audiobuffer, g_frames_per_block, g_audio_channels);
@@ -609,6 +617,7 @@ int main(int argc, char** argv) {
     OpenOneGamepad(i);
 
   bool running = true;
+  QuickControls_SetReady(true);
   SDL_Event event;
   uint32 lastTick = SDL_GetTicks();
   uint32 curTick = 0;
@@ -673,6 +682,13 @@ int main(int argc, char** argv) {
       }
     }
 
+    // Quick-tools requests are consumed here, never in Java/JNI threads.
+    // This also lets states work while the port's own pause/settings menu is open.
+    SDL_LockMutex(g_audio_mutex);
+    int state_status = QuickControls_ProcessState();
+    if (state_status == 2)
+      g_audiobuffer_cur = g_audiobuffer_end = g_audiobuffer;
+    SDL_UnlockMutex(g_audio_mutex);
     Hd2dLanguage_Frame();
     if (g_paused != audiopaused) {
       audiopaused = g_paused;
@@ -705,18 +721,35 @@ int main(int argc, char** argv) {
     extern void SecondScreen_RunFrameHook(void);
     SecondScreen_RunFrameHook();
 
+    // At 2x/3x/4x run multiple fixed simulation steps but present only once.
+    // This keeps native HD-2D draw cost at one frame, not N frames.
+    const int speed = QuickControls_Speed();
     SDL_LockMutex(g_audio_mutex);
-    bool is_replay = ZeldaRunFrame(inputs);
-    Hd2dDrama_Frame();
-    Hd2dSound_Frame();
-    int rumble_ms;
-    const float rumble = Hd2dDrama_Rumble(&rumble_ms);
-    if (rumble > 0 && g_gamepad) SDL_GameControllerRumble(g_gamepad, (Uint16)(rumble * 52000), (Uint16)(rumble * 30000), rumble_ms);
+    if (g_quick_speed != speed) {
+      g_quick_speed = speed;
+      g_audiobuffer_cur = g_audiobuffer_end = g_audiobuffer;
+    }
+    bool is_replay = false;
+    for (int step = 0; step < speed; ++step) {
+      is_replay = ZeldaRunFrame(inputs);
+      Hd2dDrama_Frame();
+      Hd2dSound_Frame();
+      // The audio callback is silent at higher speeds. Advance the audio
+      // engine here so SPC port state stays in sync with simulation.
+      if (speed > 1 && device && g_audiobuffer) {
+        ZeldaRenderAudio((int16*)g_audiobuffer, g_frames_per_block, g_audio_channels);
+        ZeldaDiscardUnusedAudioFrames();
+      }
+      int rumble_ms;
+      const float rumble = Hd2dDrama_Rumble(&rumble_ms);
+      if (step == speed - 1 && rumble > 0 && g_gamepad)
+        SDL_GameControllerRumble(g_gamepad, (Uint16)(rumble * 52000), (Uint16)(rumble * 30000), rumble_ms);
+    }
     SDL_UnlockMutex(g_audio_mutex);
 
     frameCtr++;
 
-    if ((g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0) {
+    if (speed == 1 && (g_turbo ^ (is_replay & g_replay_turbo)) && (frameCtr & (g_turbo ? 0xf : 0x7f)) != 0) {
       continue;
     }
 
@@ -760,6 +793,8 @@ int main(int argc, char** argv) {
   }
   if (g_config.autosave)
     HandleCommand(kKeys_Save + 0, true);
+
+  QuickControls_SetReady(false);
 
   // clean sdl
   if (g_config.enable_audio) {

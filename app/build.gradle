@@ -15,13 +15,13 @@ android {
     ndkVersion '27.2.12479018'
     defaultConfig {
         if (buildAsApplication) {
-            applicationId("com.ooc.zelda3hd2d" + (project.hasProperty("thorEmulator") ? ".emulator" : "") + (project.hasProperty("devBuild") ? ".dev" : ""))
+            applicationId("com.ooc.zelda3hd2d" + (project.hasProperty("thorEmulator") ? ".emulator" : "") + (project.hasProperty("devBuild") ? ".dev" : "") + (project.hasProperty("quickTools") ? ".quicktools" : ""))
         }
         minSdkVersion 24
         targetSdkVersion 31
         ndk { abiFilters(project.hasProperty("thorEmulator") ? "x86_64" : "arm64-v8a") }
         versionCode 7
-        versionName "2.0.2"
+        versionName(project.hasProperty("quickTools") ? "2.0.2-quicktools.1" : "2.0.2")
         externalNativeBuild {
             ndkBuild {
                 arguments "APP_PLATFORM=android-24"
@@ -36,7 +36,8 @@ android {
         }
     }
     // -PdevBuild: its own app ID and name, installs beside the public app
-    if (project.hasProperty("devBuild")) sourceSets.debug.res.srcDir 'src/dev/res'
+    if (project.hasProperty("quickTools")) sourceSets.debug.res.srcDir 'src/quicktools/res'
+    else if (project.hasProperty("devBuild")) sourceSets.debug.res.srcDir 'src/dev/res'
     // release signing: put a keystore.properties next to the root build.gradle
     // (storeFile/storePassword/keyAlias/keyPassword); without it the release
     // build is simply unsigned, so the repo still builds for everyone

@@ -2,7 +2,6 @@ package com.dishii.zelda3;
 
 import android.app.Dialog;
 import android.graphics.Color;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.ColorDrawable;
@@ -18,7 +17,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -35,16 +33,13 @@ import java.util.Date;
 /** Tiny touch-only tools above SDL's main surface. The companion screen is untouched. */
 final class QuickControls {
     private static final int FIRST_SLOT = 2, SLOT_COUNT = 5;
-    private static final class CheatSpec {
+    static final class CheatSpec {
         final String label, code;
         final int group, section;
         CheatSpec(String label, String code, int group, int section) {
             this.label=label; this.code=code; this.group=group; this.section=section;
         }
     }
-    private static final String[] CHEAT_SECTIONS = {
-            "Health & resources", "Movement & world", "Items & abilities", "Pendants", "Equipment"
-    };
     // Keep this order in sync with quick_cheats.h (the host test checks it).
     private static final CheatSpec[] CHEATS = {
             new CheatSpec("Full health · current capacity", "Adaptive", 1, 0), // QC_HEALTH_AUTO
@@ -143,7 +138,7 @@ final class QuickControls {
         parent.addView(strip, lp);
         strip.bringToFront();
         titleCredit = new TextView(activity);
-        titleCredit.setText("Ver 0.6 By นักป้ายยา");
+        titleCredit.setText("Ver 0.7 By นักป้ายยา");
         titleCredit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         titleCredit.setTextColor(0xebffffff);
         titleCredit.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -506,95 +501,14 @@ final class QuickControls {
 
     private void openCheats() {
         if (!ready() || dialog != null) return;
-        final long[] selected = { nativeGetCheats() };
-        final CheckBox[] choices = new CheckBox[CHEATS.length];
-        final boolean[] updating = { false };
-        LinearLayout root=menuPanel();
-        Dialog menu=createMenu(root);
-        LinearLayout header=new LinearLayout(activity);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(header,gap(-1,-2,0,0,0,7));
-        LinearLayout heading=new LinearLayout(activity);
-        heading.setOrientation(LinearLayout.VERTICAL);
-        header.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        heading.addView(MenuStyle.text(activity,"Cheats",22,MenuStyle.TEXT,true));
-        TextView count=MenuStyle.text(activity,Long.bitCount(selected[0])+" selected · "+CHEATS.length+" options",
-                12,MenuStyle.MUTED,false);
-        heading.addView(count,gap(-1,-2,0,4,0,0));
-        Button close=MenuStyle.action(activity,"Cancel",false);
-        close.setOnClickListener(v->menu.dismiss());
-        header.addView(close,gap(dp(84),dp(38),8,0,0,0));
-        TextView note=MenuStyle.text(activity,
-                "Use with a backup. Item, chest and story changes may remain after disabling. Fixed hearts may exceed capacity; sword and Cape codes can cause glitches.",
-                12,MenuStyle.GOLD,false);
-        root.addView(note,gap(-1,-2,0,0,0,8));
-        ScrollView scroll=new ScrollView(activity);
-        scroll.setVerticalScrollBarEnabled(true);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout list=new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
-        boolean wide=activity.getResources().getConfiguration().screenWidthDp>=590;
-        for(int section=0;section<CHEAT_SECTIONS.length;section++) {
-            list.addView(MenuStyle.text(activity,CHEAT_SECTIONS[section],15,MenuStyle.GREEN,true),
-                    gap(-1,-2,2,section==0?0:10,0,4));
-            LinearLayout row=null;
-            int inRow=0;
-            // Within each section, keep variants grouped in the same order.
-            int[] order=section==0?new int[]{0,6,7,1,2,3,8,4,9,5}:
-                    section==2?new int[]{15,22,34,21,19,20,16,17,18,23,24,25,26,33,27,28,35}:null;
-            java.util.ArrayList<Integer> ids=new java.util.ArrayList<>();
-            if(order!=null){for(int i:order)ids.add(i);}
-            else for(int i=0;i<CHEATS.length;i++)if(CHEATS[i].section==section)ids.add(i);
-            for(int idx:ids) {
-                final int i=idx;
-                CheatSpec spec=CHEATS[i];
-                if(row==null||inRow==(wide?2:1)){
-                    row=new LinearLayout(activity);list.addView(row,gap(-1,-2,0,0,0,5));inRow=0;
-                }
-                CheckBox box=new CheckBox(activity);
-                box.setText(spec.label+"\n"+spec.code);
-                box.setTextSize(TypedValue.COMPLEX_UNIT_SP,13);
-                box.setTextColor(MenuStyle.TEXT);
-                box.setButtonTintList(ColorStateList.valueOf(MenuStyle.GREEN));
-                box.setMinHeight(dp(54));
-                box.setPadding(dp(5),dp(6),dp(5),dp(6));
-                box.setBackground(MenuStyle.panel(activity,MenuStyle.PANEL,MenuStyle.BORDER,9));
-                box.setChecked((selected[0]&(1L<<i))!=0);
-                box.setFocusable(true);
-                choices[i]=box;
-                box.setOnCheckedChangeListener((v,on)->{
-                    if(updating[0])return;
-                    updating[0]=true;
-                    if(on){
-                        if(spec.group!=0)for(int j=0;j<CHEATS.length;j++)
-                            if(j!=i&&CHEATS[j].group==spec.group){
-                                selected[0]&=~(1L<<j);
-                                if(choices[j]!=null)choices[j].setChecked(false);
-                            }
-                        selected[0]|=1L<<i;
-                    }else selected[0]&=~(1L<<i);
-                    updating[0]=false;
-                    count.setText(Long.bitCount(selected[0])+" selected · "+CHEATS.length+" options");
-                });
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-                if(inRow>0)lp.leftMargin=dp(6);
-                row.addView(box,lp);inRow++;
-            }
-            if(wide&&row!=null&&inRow==1)row.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));
-        }
-        LinearLayout actions=new LinearLayout(activity);
-        root.addView(actions,gap(-1,dp(44),0,9,0,0));
-        Button clear=MenuStyle.action(activity,"Disable all",false);
-        clear.setOnClickListener(v->{if(ready()){nativeSetCheats(0);cheat.setBackground(background(false));menu.dismiss();}});
-        actions.addView(clear,new LinearLayout.LayoutParams(0,-1,1));
-        Button apply=MenuStyle.action(activity,"Apply",true);
-        apply.setOnClickListener(v->{if(ready()){nativeSetCheats(selected[0]);cheat.setBackground(background(selected[0]!=0));menu.dismiss();}});
-        LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(0,-1,1);ap.leftMargin=dp(8);actions.addView(apply,ap);
-        present(menu);
-        Window w=menu.getWindow();
-        if(w!=null)w.setLayout(Math.min(dp(780),activity.getResources().getDisplayMetrics().widthPixels-dp(24)),
-                Math.min(dp(650),activity.getResources().getDisplayMetrics().heightPixels-dp(24)));
+        CheatMenu menu = new CheatMenu(activity, CHEATS, nativeGetCheats(), value -> {
+            if (!ready()) return false;
+            nativeSetCheats(value);
+            cheat.setBackground(background(value != 0));
+            return true;
+        });
+        present(menu.dialog());
+        menu.afterShow();
     }
 
     void close() {

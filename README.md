@@ -1,12 +1,19 @@
 # Zelda LTTPHD2D for Android — นักป้ายยา
 
-**Version 0.6 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
+**Version 0.7 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
 
-## What's new in v0.6
+## What's new in v0.7
+
+- **Redesigned Cheats UI:** matching the profile and save-state panels, with category navigation, selected-count indicators, a **Selected** category, readable checkbox cards and smaller PAR-code labels.
+- Responsive layout: a sidebar on landscape handhelds, horizontal category tabs on narrower screens, and two-column cards when space allows. Controller focus uses a gold outline.
+- Changes remain a draft until **Apply**; **Close** discards uncommitted changes, and **Disable all** immediately stops active cheat writes. The 43 options and native cheat logic are unchanged.
+- Updated title-screen credit to “Ver 0.7 By นักป้ายยา”.
+
+## What was new in v0.6
 
 - **Save State thumbnails:** each of the five quick-control slots shows a screenshot of the main game renderer at the moment of saving, including the HD-2D view. Images are stored as `saveN.png` beside each profile's state file, at up to 480×270 pixels. Older states without thumbnails remain loadable and show “No preview” until resaved.
 - Save State and Cheat overlay controls are more transparent; their touch targets remain unchanged.
@@ -43,7 +50,7 @@ Previous shader credits and source remain in the [v0.5 release](https://github.c
   - one Save State icon opens a five-slot Save/Load list, including dates and overwrite confirmation;
   - one speed icon cycles 1×, 2×, 3×, 4×, then back to 1×;
   - multi-select cheat menu with 43 options (40 PAR effects and 3 capacity-aware variants).
-- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.6 By นักป้ายยา”.
+- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.7 By นักป้ายยา”.
 - Inherited dual-screen map, gear, inventory and the Retroid Pocket Duo CRT filter fix.
 
 ## Install and play
@@ -102,6 +109,12 @@ Windows: `gradlew.bat -PquickTools :app:assembleDebug`. Output: `app/build/outpu
 
 The full upstream dependency credits, pinned references and license notices remain in [CREDITS.md](CREDITS.md). This is an unofficial fan project; all original game IP remains with its respective owners. The inherited MIT notices and other dependency licenses remain intact.
 
+
+### อัปเดต v0.7
+
+- ปรับหน้า Cheat ให้เข้ากับธีมสีเขียวเข้มและทอง แบ่งหมวดชัดเจน พร้อมแสดงจำนวนสูตรที่เลือก มีหมวด Selected สำหรับดูสูตรที่เลือกไว้โดยเฉพาะ
+- การ์ด Checkbox อ่านง่ายขึ้น มีโหมดหนึ่งหรือสองคอลัมน์ตามขนาดหน้าจอ และแสดงกรอบโฟกัสสำหรับจอย
+- กด Apply เพื่อยืนยัน Close เพื่อยกเลิกการแก้ไขที่ยังไม่ยืนยัน และ Disable all เพื่อหยุดใช้สูตรทั้งหมดทันที คงสูตรเดิมครบ 43 ตัวเลือก
 
 ### อัปเดต v0.6
 

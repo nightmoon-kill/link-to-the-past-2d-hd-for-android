@@ -44,6 +44,11 @@ jobs:
           python tests/test_cheat_catalog.py
           gcc -std=c11 -Wall -Wextra -Werror -iquote app/jni/src/src tests/quick_cheats_test.c -o /tmp/quick-cheats-test
           /tmp/quick-cheats-test
+      - name: Test cheat picker draft and category behavior
+        run: |
+          mkdir -p /tmp/cheat-ui-test
+          javac -d /tmp/cheat-ui-test app/src/main/java/com/dishii/zelda3/CheatSelection.java tests/CheatSelectionTest.java
+          java -ea -cp /tmp/cheat-ui-test com.dishii.zelda3.CheatSelectionTest
       - name: Install Android platform and NDK
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
@@ -56,7 +61,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-LTTPHD2D-0.6-ARM64.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-LTTPHD2D-0.7-ARM64.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
           unzip -l dist/*.apk | grep 'lib/arm64-v8a/libmain.so'
           if unzip -Z1 dist/*.apk | grep '^assets/quickshaders/'; then echo 'Unexpected launcher shader assets'; exit 1; fi
@@ -67,11 +72,11 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Zelda-LTTPHD2D-0.6-ARM64
+          name: Zelda-LTTPHD2D-0.7-ARM64
           path: dist/
           retention-days: 30
 
-  publish-v06:
+  publish-v07:
     if: github.repository == 'nightmoon-kill/link-to-the-past-2d-hd-for-android' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
@@ -83,17 +88,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: Zelda-LTTPHD2D-0.6-ARM64
+          name: Zelda-LTTPHD2D-0.7-ARM64
           path: dist
-      - name: Publish v0.6 preview
+      - name: Publish v0.7 preview
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view v0.6 >/dev/null 2>&1; then
-            echo 'v0.6 already exists; not overwriting its assets.'
+          if gh release view v0.7 >/dev/null 2>&1; then
+            echo 'v0.7 already exists; not overwriting its assets.'
             exit 0
           fi
-          gh release create v0.6 --target "$GITHUB_SHA" --prerelease --title "Zelda LTTPHD2D v0.6 (ARM64)" --notes-file RELEASE_NOTES-0.6.md dist/Zelda-LTTPHD2D-0.6-ARM64.apk dist/SHA256SUMS.txt
-          gh release view v0.6 --json url,assets,isPrerelease
+          gh release create v0.7 --target "$GITHUB_SHA" --prerelease --title "Zelda LTTPHD2D v0.7 (ARM64)" --notes-file RELEASE_NOTES-0.7.md dist/Zelda-LTTPHD2D-0.7-ARM64.apk dist/SHA256SUMS.txt
+          gh release view v0.7 --json url,assets,isPrerelease
 

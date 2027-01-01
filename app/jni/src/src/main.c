@@ -28,6 +28,9 @@
 #include "util.h"
 #include "audio.h"
 #include "quick_controls.h"
+#ifdef __ANDROID__
+#include "quick_preview.h"
+#endif
 #include "android_logging.h"
 #include "hd2d/settings.h"
 #include "hd2d/first_start.h"
@@ -433,6 +436,20 @@ static void SdlRenderer_EndDraw() {
   SDL_RenderCopy(g_renderer, g_texture, &g_sdl_renderer_rect, NULL);
   if (g_config.crt_filter)
     CrtFilter_Draw();
+#ifdef __ANDROID__
+  if (QuickControls_PreviewPending()) {
+    int w=0,h=0;
+    if (SDL_GetRendererOutputSize(g_renderer,&w,&h) == 0) {
+      size_t bytes=QuickPreview_ByteCount(w,h);
+      uint8 *pixels=bytes ? malloc(bytes) : NULL;
+      if (pixels) {
+        if (SDL_RenderReadPixels(g_renderer,NULL,SDL_PIXELFORMAT_RGBA32,pixels,w*4)==0)
+          QuickControls_CapturePreviewRGBA(pixels,w,h,(size_t)w*4,false);
+        free(pixels);
+      }
+    }
+  }
+#endif
   SDL_RenderPresent(g_renderer); // vsyncs to 60 FPS?
 }
 
@@ -489,29 +506,8 @@ int main(int argc, char** argv) {
 
   ParseConfigFile(config_file);
 #ifdef __ANDROID__
-  // Shared launcher preferences are copied into the selected profile before SDL starts.
-  FILE *launcher = fopen("launcher_settings.txt", "r");
-  if (launcher) {
-    int shader = 0, value;
-    if (fscanf(launcher, "%d", &shader) == 1 && shader >= 0 && shader <= 2) {
-      g_config.launcher_shader = shader != 0;
-      g_config.shader = shader == 1 ? "quickshaders/zfast.glslp" :
-                        shader == 2 ? "quickshaders/pixel.glslp" : NULL;
-      if (shader) g_config.output_method = kOutputMethod_OpenGL_ES;
-      uint8 mapping[12];
-      unsigned seen = 0;
-      int i;
-      for (i = 0; i < 12; ++i) {
-        if (fscanf(launcher, "%d", &value) != 1 || value < 0 || value >= kGamepadBtn_Count ||
-            value == kGamepadBtn_Guide || value == kGamepadBtn_L3 || value == kGamepadBtn_R3 ||
-            (seen & (1u << value))) break;
-        seen |= 1u << value;
-        mapping[i] = value;
-      }
-      if (i == 12) GamepadMap_SetControls(mapping);
-    }
-    fclose(launcher);
-  }
+  // Launcher shaders were removed in v0.6. Ignore any previous shader preference.
+  g_config.shader = NULL;
 #endif
   if (argc >= 1 && strcmp(argv[0], "--hd2d-dev") == 0) SDL_setenv("HD2D_DEV", "1", 1);
   Hd2dSettings_Load();
@@ -721,6 +717,12 @@ int main(int argc, char** argv) {
     if (state_status == 2)
       g_audiobuffer_cur = g_audiobuffer_end = g_audiobuffer;
     SDL_UnlockMutex(g_audio_mutex);
+    if (state_status == 1) {
+      // Render the exact saved state before the next simulation step. This
+      // also works when the native pause menu is open or turbo is active.
+      DrawPpuFrameWithPerf();
+      QuickControls_FinishPreview();
+    }
     Hd2dLanguage_Frame();
     QuickControls_SetTitleScreen(main_module_index == 0 && submodule_index >= 5 && submodule_index <= 8);
     if (g_paused != audiopaused) {

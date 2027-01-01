@@ -24,20 +24,19 @@ typedef struct GlslTextureUniform {
 
 typedef struct GlslUniforms {
   GlslTextureUniform Top;
-  int OutputSize, FinalViewportSize;
+  int OutputSize;
   int FrameCount, FrameDirection;
   int LUTTexCoord;
   int VertexCoord;
   GlslTextureUniform Orig;
   GlslTextureUniform Prev[7];
-  GlslTextureUniform Pass[kGlslMaxPasses + 1];
-  GlslTextureUniform Alias[kGlslMaxPasses + 1];
-  GlslTextureUniform PassPrev[kGlslMaxPasses + 1];
+  GlslTextureUniform Pass[kGlslMaxPasses];
+  GlslTextureUniform PassPrev[kGlslMaxPasses];
   int Texture[kGlslMaxTextures];
 } GlslUniforms;
 
 typedef struct GlslPass {
-  char *filename, *alias;
+  char *filename;
   uint8 scale_type_x, scale_type_y;
   bool float_framebuffer;
   bool srgb_framebuffer;
@@ -49,7 +48,7 @@ typedef struct GlslPass {
   uint gl_program, gl_fbo;
   uint filter;
   uint gl_texture;
-  uint16 width, height, allocated_width, allocated_height;
+  uint16 width, height;
   GlslUniforms unif;
 } GlslPass;
 
@@ -77,7 +76,7 @@ typedef struct GlslParam {
   float value;
   float min;
   float max;
-  int uniform[kGlslMaxPasses + 1];
+  uint uniform[kGlslMaxPasses];
 } GlslParam;
 
 typedef struct GlslShader {
@@ -85,9 +84,7 @@ typedef struct GlslShader {
   GlslPass *pass;
   GlslParam *first_param;
   GlslTexture *first_texture;
-  uint gl_vao;
-  bool opengl_es, flip_last;
-  int viewport_width, viewport_height;
+  uint *gl_vao;
   uint gl_vbo;
   uint frame_count;
   int max_prev_frame;
@@ -96,8 +93,7 @@ typedef struct GlslShader {
 
 GlslShader *GlslShader_CreateFromFile(const char *filename, bool opengl_es);
 void GlslShader_Destroy(GlslShader *gs);
-bool GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, int viewport_y, int viewport_width, int viewport_height);
+void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, int viewport_y, int viewport_width, int viewport_height);
 
 
 #endif  // ZELDA3_GLSL_SHADER_H_
-

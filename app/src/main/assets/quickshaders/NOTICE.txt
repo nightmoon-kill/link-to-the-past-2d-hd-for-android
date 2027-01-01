@@ -1,9 +1,0 @@
-Pixel Transparency v3.1 — Matt Akins (MIT).
-Authentic GBC Fast grid — fishku (CC0).
-https://github.com/mattakins/Pixel_Transparency/releases/tag/3.1
-Original generated GLSL programs included; preset paths adapted for Android and
-motion disabled (no accelerometer integration). See PIXEL-LICENSE.txt.
-
-zfast-crt — Greg Hogan (SoltanGris42), GPL-2.0-or-later.
-https://github.com/snesrev/glsl-shaders/blob/master/crt/shaders/zfast_crt.glsl
-Complete shader source included as zfast.glsl. See ZFAST-GPL-2.txt.

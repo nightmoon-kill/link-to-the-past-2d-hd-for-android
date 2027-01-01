@@ -70,7 +70,6 @@ public class SetupActivity extends Activity {
         if (working || !assetsReady(thai)) return;
         try {
             ProfileStorage.prepare(this, thai);
-            LauncherSettings.prepare(this, thai);
             try (InputStream in = new java.io.FileInputStream(new File(directory(thai), ASSETS_DAT))) {
                 AssetFileValidator.validateProfile(readFully(in), thai);
             }
@@ -169,10 +168,7 @@ public class SetupActivity extends Activity {
         headings.setOrientation(LinearLayout.VERTICAL);
         header.addView(headings, new LinearLayout.LayoutParams(0, -2, 1));
         headings.addView(text("Zelda LTTPHD2D", 23, MenuStyle.TEXT, true));
-        headings.addView(text("Ver 0.5  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
-        Button settings = MenuStyle.action(this, "Settings", false);
-        settings.setOnClickListener(v -> { if (!working) LauncherSettings.show(this); });
-        header.addView(settings, margins(-2, dp(42), 8, 0, 0, 0));
+        headings.addView(text("Ver 0.6  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
         TextView choose = text("Choose your profile", 17, MenuStyle.TEXT, true);
         root.addView(choose, margins(-1, -2, 0, 0, 0, 10));
 

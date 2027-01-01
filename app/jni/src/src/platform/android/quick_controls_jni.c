@@ -1,14 +1,20 @@
 // Only this module is accessed from Java. Never touch engine RAM on the UI thread.
 #include "../../quick_controls.h"
+#include "../../quick_preview.h"
 #include <jni.h>
 #include <stdatomic.h>
 
 static atomic_int ready;
 static atomic_int title_screen;
 static atomic_int speed = 1;
-static atomic_uint cheats;
+static _Atomic uint64_t cheats;
 static atomic_int request;
 static atomic_int result;
+static atomic_int thumbnail_count;
+// Only the game thread writes the frame. Result publication synchronizes
+// with the UI; the next request cannot start until the UI consumes it.
+static int preview_slot = -1;
+static uint32_t thumbnail[QC_PREVIEW_PIXELS + 2];
 
 void QuickControls_SetReady(bool value) {
   if (!value) {
@@ -18,6 +24,8 @@ void QuickControls_SetReady(bool value) {
     atomic_store(&cheats, 0);
     atomic_store(&request, 0);
     atomic_store(&result, 0);
+    atomic_store(&thumbnail_count, 0);
+    preview_slot = -1;
   } else {
     atomic_store(&ready, 1);
   }
@@ -27,7 +35,7 @@ JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_QuickControls_nativeIsTitleScr
   return atomic_load(&ready) && atomic_load(&title_screen) ? JNI_TRUE : JNI_FALSE;
 }
 int QuickControls_Speed(void) { return atomic_load(&speed); }
-unsigned QuickControls_Cheats(void) { return atomic_load(&cheats); }
+uint64_t QuickControls_Cheats(void) { return atomic_load(&cheats); }
 
 int QuickControls_ProcessState(void) {
   int cmd = atomic_load(&request);
@@ -37,9 +45,42 @@ int QuickControls_ProcessState(void) {
   const bool save = (cmd & 1) != 0;
   const bool ok = QuickControls_SaveLoadSlot(slot, save);
   int status = ok ? (save ? 1 : 2) : -1;
+  if (status == 1) {
+    atomic_store(&thumbnail_count, 0);
+    preview_slot = slot;
+    // FinishPreview publishes the save result after the immediate frame draw.
+    return status;
+  }
   atomic_store(&result, status);
   atomic_store(&request, 0);
   return status;
+}
+
+bool QuickControls_PreviewPending(void) {
+  return preview_slot >= 0 && atomic_load(&thumbnail_count) == 0;
+}
+
+void QuickControls_CapturePreviewRGBA(const uint8_t *pixels, int w, int h, size_t pitch, bool bottom_up) {
+  if (!QuickControls_PreviewPending()) return;
+  int count = QuickPreview_Convert(pixels, w, h, pitch, bottom_up, thumbnail);
+  atomic_store(&thumbnail_count, count);
+}
+
+void QuickControls_FinishPreview(void) {
+  if (preview_slot < 0) return;
+  preview_slot = -1;
+  // A preview failure cannot turn a successful state save into a failure.
+  atomic_store(&result, 1);
+  atomic_store(&request, 0);
+}
+
+JNIEXPORT jintArray JNICALL Java_com_dishii_zelda3_QuickControls_nativeTakeStateThumbnail(JNIEnv *env, jclass cls) {
+  int count = atomic_exchange(&thumbnail_count, 0);
+  if (count <= 2 || count > QC_PREVIEW_PIXELS + 2) return NULL;
+  jintArray pixels = (*env)->NewIntArray(env, count);
+  if (pixels != NULL)
+    (*env)->SetIntArrayRegion(env, pixels, 0, count, (const jint *)thumbnail);
+  return pixels;
 }
 
 JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_QuickControls_nativeReady(JNIEnv *env, jclass cls) {
@@ -52,11 +93,11 @@ JNIEXPORT jint JNICALL Java_com_dishii_zelda3_QuickControls_nativeSetSpeed(JNIEn
 JNIEXPORT jint JNICALL Java_com_dishii_zelda3_QuickControls_nativeGetSpeed(JNIEnv *env, jclass cls) {
   return atomic_load(&speed);
 }
-JNIEXPORT jint JNICALL Java_com_dishii_zelda3_QuickControls_nativeGetCheats(JNIEnv *env, jclass cls) {
-  return (jint)atomic_load(&cheats);
+JNIEXPORT jlong JNICALL Java_com_dishii_zelda3_QuickControls_nativeGetCheats(JNIEnv *env, jclass cls) {
+  return (jlong)atomic_load(&cheats);
 }
-JNIEXPORT void JNICALL Java_com_dishii_zelda3_QuickControls_nativeSetCheats(JNIEnv *env, jclass cls, jint mask) {
-  if (atomic_load(&ready)) atomic_store(&cheats, (unsigned)mask & QC_CHEAT_MASK);
+JNIEXPORT void JNICALL Java_com_dishii_zelda3_QuickControls_nativeSetCheats(JNIEnv *env, jclass cls, jlong mask) {
+  if (atomic_load(&ready)) atomic_store(&cheats, QuickCheats_Normalize((uint64_t)mask));
 }
 JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_QuickControls_nativeRequestState(JNIEnv *env, jclass cls, jint slot, jboolean save) {
   if (!atomic_load(&ready) || slot < QC_FIRST_SLOT || slot >= QC_FIRST_SLOT + QC_SLOT_COUNT)
@@ -69,3 +110,4 @@ JNIEXPORT jboolean JNICALL Java_com_dishii_zelda3_QuickControls_nativeRequestSta
 JNIEXPORT jint JNICALL Java_com_dishii_zelda3_QuickControls_nativeTakeStateResult(JNIEnv *env, jclass cls) {
   return atomic_exchange(&result, 0);
 }
+

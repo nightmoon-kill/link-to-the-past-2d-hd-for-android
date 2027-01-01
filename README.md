@@ -1,18 +1,21 @@
 # Zelda LTTPHD2D for Android — นักป้ายยา
 
-**Version 0.5 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
+**Version 0.6 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
 
-## What's new in v0.5
+## What's new in v0.6
 
-- Settings on the upper-right of the profile launcher (US / TH).
-- Map the 12 SNES buttons by pressing a controller button or selecting one manually. Duplicate assignments swap; L3 and R3 remain reserved for the in-game settings and turbo.
-- Choose one display shader: **zfast-crt** or **Pixel Transparency 3.1 (Authentic GBC Fast)**. Uncheck both to disable the launcher shader. Preferences are shared across the profiles, without changing ROMs or saves.
-- Both effects use the main game renderer. HD-2D is rendered to a scene target (up to twice the logical SNES height) before shader processing; the secondary map screen is unaffected. Pixel Transparency uses six passes and disables motion/tilt; performance varies by GPU. Shader compilation/framebuffer failure falls back to the normal renderer.
-- Shader credits and licenses: [zfast-crt](https://github.com/snesrev/glsl-shaders/blob/master/crt/shaders/zfast_crt.glsl) by Greg Hogan (GPL-2.0-or-later); [Pixel Transparency 3.1](https://github.com/mattakins/Pixel_Transparency/releases/tag/3.1) by Matt Akins (MIT), Authentic GBC Fast grid by fishku (CC0). See [shader notices and source](app/src/main/assets/quickshaders/NOTICE.txt).
+- **Save State thumbnails:** each of the five quick-control slots shows a screenshot of the main game renderer at the moment of saving, including the HD-2D view. Images are stored as `saveN.png` beside each profile's state file, at up to 480×270 pixels. Older states without thumbnails remain loadable and show “No preview” until resaved.
+- Save State and Cheat overlay controls are more transparent; their touch targets remain unchanged.
+- The launcher **Settings** menu, button-mapping page and optional shader presets introduced in v0.5 have been removed. Gamepad controls use the original game's configuration again. Existing save states and ROM profiles are unchanged.
+- **Expanded Cheat menu:** all 40 USA-region Pro Action Replay effects listed by [Almar’s Guides](https://almarsguides.com/retro/walkthroughs/snes/games/alinktothepast,zelda/proactionreplay/), with duplicate existing effects reused and three distinct capacity-aware options retained (43 choices total). The menu groups resources, world/movement, items, pendants and equipment. Conflicting values for the same address are mutually exclusive, and options apply during regular play rather than file selection, transitions or replay.
+- Item, chest and story changes may persist after unchecking a code; forced health can exceed heart capacity and some PAR codes may interfere with progression. Back up a normal save before experimenting. Tested against synthetic WRAM, not every real gameplay situation.
+- Updated title-screen credit to “Ver 0.6 By นักป้ายยา”.
+
+Previous shader credits and source remain in the [v0.5 release](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/tree/v0.5/app/src/main/assets/quickshaders).
 
 ## What's new in v0.4
 
@@ -39,8 +42,8 @@ An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](ht
 - Small semi-transparent main-screen quick controls:
   - one Save State icon opens a five-slot Save/Load list, including dates and overwrite confirmation;
   - one speed icon cycles 1×, 2×, 3×, 4×, then back to 1×;
-  - multi-select cheat menu for full health/magic, rupees, bombs, arrows and dungeon keys.
-- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.5 By นักป้ายยา”.
+  - multi-select cheat menu with 43 options (40 PAR effects and 3 capacity-aware variants).
+- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.6 By นักป้ายยา”.
 - Inherited dual-screen map, gear, inventory and the Retroid Pocket Duo CRT filter fix.
 
 ## Install and play
@@ -59,7 +62,7 @@ The application ID is `com.ooc.zelda3hd2d.quicktools`. The US profile retains th
 
 ## Validation and limitations
 
-The native file-path isolation, expanded text extraction format and glyph index handling have automated tests. This does not establish complete gameplay compatibility. ROM-specific code modifications are not necessarily carried into the native engine. The new build has not yet been play-tested on actual Retroid Pocket Duo hardware. At 2×–4× audio is muted and actual speed depends on the device; normal audio resumes at 1×. The upstream hardware performance results are documented in [porting/THOR_DEVICE_TEST.md](porting/THOR_DEVICE_TEST.md), not claimed for this build.
+The native file-path isolation, expanded text extraction format, glyph index handling, screenshot conversion/handoff, and native PAR code table have automated tests. This does not establish complete gameplay compatibility. ROM-specific code modifications are not necessarily carried into the native engine. The new build has not yet been play-tested on actual Retroid Pocket Duo hardware. At 2×–4× audio is muted and actual speed depends on the device; normal audio resumes at 1×. The upstream hardware performance results are documented in [porting/THOR_DEVICE_TEST.md](porting/THOR_DEVICE_TEST.md), not claimed for this build.
 
 ## Build
 
@@ -100,8 +103,10 @@ Windows: `gradlew.bat -PquickTools :app:assembleDebug`. Output: `app/build/outpu
 The full upstream dependency credits, pinned references and license notices remain in [CREDITS.md](CREDITS.md). This is an unofficial fan project; all original game IP remains with its respective owners. The inherited MIT notices and other dependency licenses remain intact.
 
 
-### อัปเดต v0.5
+### อัปเดต v0.6
 
-- เพิ่ม Settings มุมขวาบนหน้าเลือก US / TH ตั้งปุ่มจอย 12 ปุ่ม และเลือก Shader ได้ทีละหนึ่งแบบ zfast-crt หรือ Pixel Transparency 3.1
-- การตั้งค่าใช้ร่วมกันทั้งสองโปรไฟล์ เซฟและ ROM ยังแยกกันตามเดิม
-- Pixel Transparency ใช้ preset Authentic GBC Fast แบบ 6 pass ไม่ใช้การเอียงเครื่อง และอาจมีผลต่อเฟรมเรต
+- ช่อง Save State ทั้ง 5 ช่องแสดงภาพจากตอนเซฟ รวมถึงภาพ HD-2D
+- ไอคอน State และ Cheat โปร่งใสขึ้น แต่พื้นที่สัมผัสเท่าเดิม
+- Cheat มี 43 ตัวเลือก ครอบคลุม 40 สูตรจาก Almar’s Guides และแบบตามความจุเดิม 3 ตัวเลือก จัดกลุ่มพร้อมป้องกันสูตรที่เขียนค่าเดียวกันชนกัน
+- นำเมนู Settings หน้าเลือก US/TH และตัวเลือก Shader ออก ใช้การกำหนดปุ่มตามไฟล์ config เดิม
+- เซฟเดิมยังใช้ได้ หากไม่มีภาพตัวอย่างให้บันทึกใหม่อีกครั้ง

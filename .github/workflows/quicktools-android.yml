@@ -35,12 +35,15 @@ jobs:
           PYTHONPATH=app/src/main/python python tests/test_extended_dialogue.py
           gcc -std=c11 -Wall -Wextra -Werror -iquote app/jni/src/src tests/extended_dialogue_test.c -o /tmp/extended-dialogue-test
           /tmp/extended-dialogue-test
-      - name: Test launcher shader presets on GLES
+      - name: Test save state screenshot conversion and handoff
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libegl1 libegl-mesa0 libgl1-mesa-dri
-          gcc -std=gnu11 -O1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itests/shader_sdl_stub -Iapp/jni/src -iquote app/jni/src/src tests/launcher_shader_test.c app/jni/src/src/glsl_shader.c app/jni/src/src/util.c app/jni/src/third_party/gl_core/gl_core_3_1.c -l:libEGL.so.1 -lm -o /tmp/launcher-shader-test
-          EGL_PLATFORM=surfaceless /tmp/launcher-shader-test app/src/main/assets/quickshaders/zfast.glslp app/src/main/assets/quickshaders/pixel.glslp
+          gcc -std=c11 -D__ANDROID__ -Wall -Wextra -Wno-unused-parameter -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -iquote app/jni/src/src tests/quick_preview_test.c app/jni/src/src/platform/android/quick_controls_jni.c -o /tmp/quick-preview-test
+          /tmp/quick-preview-test
+      - name: Test all PAR codes and catalog ordering
+        run: |
+          python tests/test_cheat_catalog.py
+          gcc -std=c11 -Wall -Wextra -Werror -iquote app/jni/src/src tests/quick_cheats_test.c -o /tmp/quick-cheats-test
+          /tmp/quick-cheats-test
       - name: Install Android platform and NDK
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
@@ -53,11 +56,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-LTTPHD2D-0.5-ARM64.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Zelda-LTTPHD2D-0.6-ARM64.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
           unzip -l dist/*.apk | grep 'lib/arm64-v8a/libmain.so'
-          unzip -l dist/*.apk | grep 'assets/quickshaders/pixel.glslp'
-          unzip -l dist/*.apk | grep 'assets/quickshaders/zfast.glslp'
+          if unzip -Z1 dist/*.apk | grep '^assets/quickshaders/'; then echo 'Unexpected launcher shader assets'; exit 1; fi
           if unzip -Z1 dist/*.apk | grep -Ei '\.(sfc|smc|spc|msu|pcm)$|zelda3_assets\.dat$'; then
             echo "Unexpected original game data in APK"
             exit 1
@@ -65,11 +67,11 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Zelda-LTTPHD2D-0.5-ARM64
+          name: Zelda-LTTPHD2D-0.6-ARM64
           path: dist/
           retention-days: 30
 
-  publish-v05:
+  publish-v06:
     if: github.repository == 'nightmoon-kill/link-to-the-past-2d-hd-for-android' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
@@ -81,17 +83,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: Zelda-LTTPHD2D-0.5-ARM64
+          name: Zelda-LTTPHD2D-0.6-ARM64
           path: dist
-      - name: Publish v0.5 preview
+      - name: Publish v0.6 preview
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view v0.5 >/dev/null 2>&1; then
-            echo 'v0.5 already exists; not overwriting its assets.'
+          if gh release view v0.6 >/dev/null 2>&1; then
+            echo 'v0.6 already exists; not overwriting its assets.'
             exit 0
           fi
-          gh release create v0.5 --target "$GITHUB_SHA" --prerelease --title "Zelda LTTPHD2D v0.5 (ARM64)" --notes-file RELEASE_NOTES-0.5.md dist/Zelda-LTTPHD2D-0.5-ARM64.apk dist/SHA256SUMS.txt
-          gh release view v0.5 --json url,assets,isPrerelease
+          gh release create v0.6 --target "$GITHUB_SHA" --prerelease --title "Zelda LTTPHD2D v0.6 (ARM64)" --notes-file RELEASE_NOTES-0.6.md dist/Zelda-LTTPHD2D-0.6-ARM64.apk dist/SHA256SUMS.txt
+          gh release view v0.6 --json url,assets,isPrerelease
 

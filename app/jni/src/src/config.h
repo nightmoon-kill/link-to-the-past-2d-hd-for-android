@@ -77,7 +77,6 @@ typedef struct Config {
   const char *link_graphics;
   char *memory_buffer;
   const char *shader;
-  bool launcher_shader;
   const char *msu_path;
   const char *language;
 } Config;
@@ -121,4 +120,3 @@ SDL_Keycode GetControlKey(int control);
 bool SetControlKey(int control, SDL_Keycode key);  // false: that key does something else already
 bool ControlKeyChanged(int control);
 void ResetControlKeys(void);
-

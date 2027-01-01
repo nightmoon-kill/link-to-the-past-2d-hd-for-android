@@ -748,25 +748,18 @@ static void QuickCheatByte(uint32 addr, uint8 value) {
   StateRecorder_RecordPatchByte(&state_recorder, addr, &value, 1);
 }
 
+static QuickCheatRuntime g_quick_cheat_runtime;
+
 static void QuickApplyCheats(void) {
-  unsigned mask = QuickControls_Cheats();
-  // Apply only during regular dungeon/overworld play, never file select,
-  // cutscenes, transitions or replay. Avoid progression/equipment mutations.
-  if (!mask || (main_module_index != 7 && main_module_index != 9) ||
-      submodule_index != 0) return;
-  if ((mask & QC_HEALTH) && link_health_capacity > 0 && link_health_capacity <= 160)
-    QuickCheatByte(0xf36d, link_health_capacity);
-  if (mask & QC_MAGIC) QuickCheatByte(0xf36e, 0x80);
-  if (mask & QC_RUPEES) {
-    QuickCheatByte(0xf360, 0xe7);
-    QuickCheatByte(0xf361, 3);
+  uint64_t mask = QuickControls_Cheats();
+  // Only run in normal dungeon/overworld play; never file select, cutscenes,
+  // transitions or recorded replay. Raw progression codes still carry risks.
+  if ((main_module_index != 7 && main_module_index != 9) || submodule_index != 0) {
+    QuickCheats_ResetRuntime(&g_quick_cheat_runtime);
+    return;
   }
-  if ((mask & QC_BOMBS) && link_bomb_upgrades <= 7)
-    QuickCheatByte(0xf343, link_bomb_upgrades == 7 ? 50 : 10 + 5 * link_bomb_upgrades);
-  if ((mask & QC_ARROWS) && link_arrow_upgrades <= 7)
-    QuickCheatByte(0xf377, link_arrow_upgrades == 7 ? 70 : 30 + 5 * link_arrow_upgrades);
-  if ((mask & QC_KEYS) && player_is_indoors && link_num_keys != 0xff)
-    QuickCheatByte(0xf36f, 9);
+  QuickCheats_Apply(mask, g_ram, player_is_indoors != 0,
+                    &g_quick_cheat_runtime, QuickCheatByte);
 }
 
 bool ZeldaRunFrame(int inputs) {
@@ -961,7 +954,10 @@ bool QuickControls_SaveLoadSlot(int slot, bool save) {
     SDL_RWops *f = SDL_RWFromFile(path, "rb");
     if (!f) return false;
     bool ok = QuickStateValid(f);
-    if (ok) StateRecorder_Load(&state_recorder, f, false);
+    if (ok) {
+      StateRecorder_Load(&state_recorder, f, false);
+      QuickCheats_ResetRuntime(&g_quick_cheat_runtime);
+    }
     SDL_RWclose(f);
     return ok;
   }

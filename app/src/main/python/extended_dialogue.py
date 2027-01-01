@@ -22,6 +22,24 @@ def _offset(address):
     return ((address >> 16) & 0x7f) * 0x8000 + (address & 0x7fff)
 
 
+def validate_thai_header(raw):
+    """Require the supported expanded LoROM family, not a private file hash."""
+    if len(raw) != 0x200000:
+        raise ValueError("Thai ROM must be an expanded 2 MiB LoROM")
+    if (not raw[0x7fc0:0x7fd5].startswith(b"ZELDA3 THAI ")
+            or raw[0x7fd5] not in (0x20, 0x30) or raw[0x7fd7] != 0x0b):
+        raise ValueError("Unsupported Thai ROM header")
+    inverse, checksum = struct.unpack_from("<HH", raw, 0x7fdc)
+    if inverse ^ checksum != 0xffff:
+        raise ValueError("Invalid ROM header checksum pair")
+
+
+def validate_thai_rom(raw):
+    validate_thai_header(raw)
+    # Fully walk the bounded pointer table, glyphs and message commands.
+    extract(raw)
+
+
 def extract(raw):
     """Return (messages, glyph pages, width pages) as raw local assets."""
     if len(raw) != 0x200000:

@@ -168,7 +168,7 @@ public class SetupActivity extends Activity {
         headings.setOrientation(LinearLayout.VERTICAL);
         header.addView(headings, new LinearLayout.LayoutParams(0, -2, 1));
         headings.addView(text("Zelda LTTPHD2D", 23, MenuStyle.TEXT, true));
-        headings.addView(text("Ver 0.3  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
+        headings.addView(text("Ver 0.4  ·  นักป้ายยา", 12, MenuStyle.GOLD, false), margins(-1, -2, 0, 5, 0, 0));
         TextView choose = text("Choose your profile", 17, MenuStyle.TEXT, true);
         root.addView(choose, margins(-1, -2, 0, 0, 0, 10));
 
@@ -197,8 +197,13 @@ public class SetupActivity extends Activity {
             top.addView(badges[i]);
             panel.addView(text(thai ? "ภาษาไทย" : "English", 22, MenuStyle.TEXT, true),
                     margins(-1, -2, 0, 10, 0, 0));
-            TextView variant = text(thai ? "Minish Cap Link" : "Original USA ROM", 13, MenuStyle.MUTED, false);
-            panel.addView(variant, margins(-1, -2, 0, 4, 0, 12));
+            panel.addView(text("ROM ที่รองรับ", 11, MenuStyle.GOLD, true),
+                    margins(-1, -2, 0, 5, 0, 3));
+            TextView variant = text(thai
+                    ? "The Legend of Zelda: Alink to the Past [SNES] ภาษาไทย V2.0 ของ นอนแปล"
+                    : "Legend of Zelda, The - A Link to the Past (USA).sfc",
+                    13, MenuStyle.MUTED, false);
+            panel.addView(variant, margins(-1, -2, 0, 0, 0, 12));
             View line = new View(this);
             line.setBackgroundColor(MenuStyle.BORDER);
             panel.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
@@ -255,8 +260,8 @@ public class SetupActivity extends Activity {
                     ready ? 0xff436b4d : 0xff635536, 13));
             descriptions[i].setText(ready ? "ROM prepared · Ready to play"
                     : oldThai ? "Thai dialogue updated · Select TH ROM again"
-                    : thai ? "Choose the supported Thai ROM (2 MiB)"
-                    : "Choose the original USA ROM (1 MiB)");
+                    : thai ? "Select TH ROM · 2 MiB (.sfc/.smc)"
+                    : "Select US ROM · 1 MiB (.sfc/.smc)");
             selects[i].setText(ready ? (thai ? "Replace TH ROM" : "Replace US ROM")
                     : (thai ? "Select TH ROM" : "Select US ROM"));
             selects[i].setEnabled(!working);

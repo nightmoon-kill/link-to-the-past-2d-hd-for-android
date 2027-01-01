@@ -6,6 +6,10 @@ import extended_dialogue as ed
 class TestExtendedDialogue(unittest.TestCase):
     def fixture(self):
         raw = bytearray(0x200000)
+        raw[0x7fc0:0x7fd5] = b"ZELDA3 THAI SYNTH".ljust(21, b" ")
+        raw[0x7fd5] = 0x20
+        raw[0x7fd7] = 0x0b
+        struct.pack_into("<HH", raw, 0x7fdc, 0x1234, 0xedcb)
         raw[0x74adf:0x74adf+99] = b'\x06'*99
         for page in range(4):
             p = 0x101000 + page*256
@@ -22,6 +26,29 @@ class TestExtendedDialogue(unittest.TestCase):
             p = ed._offset(addr)
             raw[p:p+len(s)] = s
         return raw
+
+    def test_compatible_header_and_layout(self):
+        ed.validate_thai_rom(self.fixture())
+
+    def test_different_compatible_variant(self):
+        raw = self.fixture()
+        raw[0x7fc0:0x7fd5] = b"ZELDA3 THAI VARIANT".ljust(21, b" ")
+        raw[0x90000] = 123
+        ed.validate_thai_rom(raw)
+
+    def test_reject_wrong_profile(self):
+        with self.assertRaises(ValueError):
+            ed.validate_thai_rom(bytes(0x100000))
+        raw = self.fixture()
+        raw[0x7fc0] = 0
+        with self.assertRaises(ValueError):
+            ed.validate_thai_rom(raw)
+
+    def test_reject_wrong_layout_with_valid_header(self):
+        raw = self.fixture()
+        raw[0x102000:0x102003] = b"\0\0\0"
+        with self.assertRaises(ValueError):
+            ed.validate_thai_rom(raw)
 
     def test_extract(self):
         raw = self.fixture()

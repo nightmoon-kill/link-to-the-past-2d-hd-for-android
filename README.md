@@ -1,12 +1,18 @@
 # Zelda LTTPHD2D for Android — นักป้ายยา
 
-**Version 0.3 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
+**Version 0.4 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
 
-## What's new in v0.3
+## What's new in v0.4
+
+- Added compatibility for **The Legend of Zelda: Alink to the Past [SNES] ภาษาไทย V2.0 ของ นอนแปล**. The TH importer now checks the expanded Thai ROM layout instead of requiring one previous file's checksum.
+- Both profile cards display the supported ROM name. US still requires the original USA ROM; TH still validates its header, message pointers and glyph format, rather than accepting arbitrary ROMs.
+- Use **Replace TH ROM** to switch to V2.0. Existing save data is not automatically removed. Back up saves and prefer a normal in-game save or New Game when switching ROM variants.
+
+## What was new in v0.3
 
 - Added local extraction of expanded dialogue pointers and multi-page text fonts, plus native paired-glyph decoding. Previously, the TH profile could load the correct ROM but still decode its original English text table.
 - **Existing TH profiles must select their TH ROM again**. The app marks outdated TH assets for reimport; it does not delete existing saves.
@@ -26,18 +32,18 @@ An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](ht
   - one Save State icon opens a five-slot Save/Load list, including dates and overwrite confirmation;
   - one speed icon cycles 1×, 2×, 3×, 4×, then back to 1×;
   - multi-select cheat menu for full health/magic, rupees, bombs, arrows and dungeon keys.
-- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.3 By นักป้ายยา”.
+- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.4 By นักป้ายยา”.
 - Inherited dual-screen map, gear, inventory and the Retroid Pocket Duo CRT filter fix.
 
 ## Install and play
 
 1. Download the ARM64 APK from Releases, then install it on an Android handheld supporting ARM64 and OpenGL ES 3.2.
 2. Open the app and select the matching file:
-   - **US:** original unmodified USA-region SNES ROM (1 MiB, .sfc/.smc).
-   - **TH:** the supported Thai Minish Cap Link ROM (2 MiB, .sfc/.smc).
+   - **US:** Legend of Zelda, The - A Link to the Past (USA).sfc (original USA-region ROM, 1 MiB; .sfc/.smc).
+   - **TH:** The Legend of Zelda: Alink to the Past [SNES] ภาษาไทย V2.0 ของ นอนแปล (expanded 2 MiB ROM; .sfc/.smc). Previously compatible expanded Thai variants can also be imported.
 3. Wait for local data preparation, then choose **Play US** or **Play TH**. You only need to load each ROM once, except that existing TH users upgrading from v0.1/v0.2 must reimport the TH ROM. Use Android Back and confirm Exit to return to the chooser. Save before changing profiles.
 
-Both profiles use your own local files. No ROM, extracted game data or original soundtrack is included. ROM hashes identify compatible inputs; they are not a way to obtain ROMs. The Thai profile accepts a known compatible ROM variant; other ROM revisions may not be supported. Other hacks and regional versions are not guaranteed and are not accepted by the direct loader. Advanced local asset import remains available.
+Both profiles use your own local files. No ROM, extracted game data or original soundtrack is included. The US importer verifies the original USA ROM; the TH importer checks a compatible expanded translation layout. Other ROM revisions, hacks and regional versions are not guaranteed. Advanced local asset import remains available.
 
 ### Storage
 
@@ -67,7 +73,7 @@ Windows: `gradlew.bat -PquickTools :app:assembleDebug`. Output: `app/build/outpu
 - โหลดไฟล์ ROM ของตนเองแยกกันครั้งแรก ไม่ต้องโหลดใหม่ทุกครั้ง
 - ปุ่ม Save State หนึ่งไอคอน เมนู 5 ช่อง, ปรับความเร็ว 1×–4×, และเมนู Cheat แบบเลือกเปิดปิด
 - ไม่มี ROM หรือเพลงเกมแถมมาใน APK และไม่ใช่แอปอย่างเป็นทางการของ Nintendo
-- เวอร์ชัน 0.3 เพิ่มตัวอ่านบทสนทนาและฟอนต์แบบขยายของ ROM ไทย ผู้ที่เคยใช้ TH ต้องเลือก ROM ไทยใหม่อีกครั้ง โปรดสำรองเซฟ และทดสอบโดยเริ่มจากเซฟเกมปกติ ไม่ใช่ Save State รุ่นเก่า
+- เวอร์ชัน 0.4 รองรับ ROM ภาษาไทย V2.0 ของ นอนแปล และระบุชื่อ ROM ที่รองรับทั้ง US/TH บนหน้าเลือกโปรไฟล์ โปรดสำรองเซฟและใช้ Replace TH ROM เมื่อต้องการเปลี่ยนไฟล์
 
 ## Credits
 

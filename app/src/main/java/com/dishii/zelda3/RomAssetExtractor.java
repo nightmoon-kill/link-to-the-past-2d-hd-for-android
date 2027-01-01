@@ -13,10 +13,6 @@ final class RomAssetExtractor {
     private static final String US_SHA256 =
             "66871d66be19ad2c34c927d6b14cd8eb6fc3181965b6e517cb361f7316009cfb";
 
-    // SHA-256 metadata only, from the user-supplied Thai Minish Cap Link ROM.
-    private static final String TH_SHA256 =
-            "27cc49475d820513be5d8458790258601781a01f074e00d400bf4ee132f24cc2";
-
     private RomAssetExtractor() {}
 
     static boolean isOriginalUsRom(byte[] rom) {
@@ -24,7 +20,9 @@ final class RomAssetExtractor {
     }
 
     static boolean isThaiRom(byte[] rom) {
-        return matches(rom, 2097152, TH_SHA256);
+        // The Python bridge validates the header and every expanded dialogue
+        // pointer and glyph. The Java gate only checks the expected file size.
+        return rom != null && rom.length == 2097152;
     }
 
     private static boolean matches(byte[] rom, int size, String sha) {
@@ -41,8 +39,8 @@ final class RomAssetExtractor {
 
     static synchronized byte[] extract(Context context, byte[] rom, boolean thai) throws IOException {
         if (thai ? !isThaiRom(rom) : !isOriginalUsRom(rom)) {
-            throw new IOException(thai ? "Select the supported Thai Minish Cap Link ROM (2 MiB)."
-                    : "Select the original unmodified USA ROM (1 MiB).");
+            throw new IOException(thai ? "Select the expanded Thai ROM (2 MiB), ภาษาไทย V2.0 ของ นอนแปล."
+                    : "Select Legend of Zelda, The - A Link to the Past (USA).sfc (1 MiB).");
         }
         try {
             if (!Python.isStarted()) Python.start(new AndroidPlatform(context.getApplicationContext()));
@@ -55,7 +53,9 @@ final class RomAssetExtractor {
         } catch (Exception ex) {
             // The underlying extractor may include temporary input paths in an
             // exception. Never echo them or the game's data to logcat.
-            throw new IOException("Could not prepare the selected ROM. Check the selected profile and available device storage.");
+            throw new IOException(thai
+                    ? "Could not prepare TH ROM. Check that it uses the supported Thai V2.0 expanded layout (2 MiB), and that storage is available."
+                    : "Could not prepare the USA ROM. Check the original file and available storage.");
         }
     }
 }

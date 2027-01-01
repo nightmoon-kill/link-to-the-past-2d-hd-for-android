@@ -1,10 +1,18 @@
 # Zelda LTTPHD2D for Android — นักป้ายยา
 
-**Version 0.4 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
+**Version 0.5 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
+
+## What's new in v0.5
+
+- Settings on the upper-right of the profile launcher (US / TH).
+- Map the 12 SNES buttons by pressing a controller button or selecting one manually. Duplicate assignments swap; L3 and R3 remain reserved for the in-game settings and turbo.
+- Choose one display shader: **zfast-crt** or **Pixel Transparency 3.1 (Authentic GBC Fast)**. Uncheck both to disable the launcher shader. Preferences are shared across the profiles, without changing ROMs or saves.
+- Both effects use the main game renderer. HD-2D is rendered to a scene target (up to twice the logical SNES height) before shader processing; the secondary map screen is unaffected. Pixel Transparency uses six passes and disables motion/tilt; performance varies by GPU. Shader compilation/framebuffer failure falls back to the normal renderer.
+- Shader credits and licenses: [zfast-crt](https://github.com/snesrev/glsl-shaders/blob/master/crt/shaders/zfast_crt.glsl) by Greg Hogan (GPL-2.0-or-later); [Pixel Transparency 3.1](https://github.com/mattakins/Pixel_Transparency/releases/tag/3.1) by Matt Akins (MIT), Authentic GBC Fast grid by fishku (CC0). See [shader notices and source](app/src/main/assets/quickshaders/NOTICE.txt).
 
 ## What's new in v0.4
 
@@ -32,7 +40,7 @@ An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](ht
   - one Save State icon opens a five-slot Save/Load list, including dates and overwrite confirmation;
   - one speed icon cycles 1×, 2×, 3×, 4×, then back to 1×;
   - multi-select cheat menu for full health/magic, rupees, bombs, arrows and dungeon keys.
-- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.4 By นักป้ายยา”.
+- App title Zelda LTTPHD2D, custom launcher icon, and title-screen credit “Ver 0.5 By นักป้ายยา”.
 - Inherited dual-screen map, gear, inventory and the Retroid Pocket Duo CRT filter fix.
 
 ## Install and play
@@ -91,3 +99,9 @@ Windows: `gradlew.bat -PquickTools :app:assembleDebug`. Output: `app/build/outpu
 
 The full upstream dependency credits, pinned references and license notices remain in [CREDITS.md](CREDITS.md). This is an unofficial fan project; all original game IP remains with its respective owners. The inherited MIT notices and other dependency licenses remain intact.
 
+
+### อัปเดต v0.5
+
+- เพิ่ม Settings มุมขวาบนหน้าเลือก US / TH ตั้งปุ่มจอย 12 ปุ่ม และเลือก Shader ได้ทีละหนึ่งแบบ zfast-crt หรือ Pixel Transparency 3.1
+- การตั้งค่าใช้ร่วมกันทั้งสองโปรไฟล์ เซฟและ ROM ยังแยกกันตามเดิม
+- Pixel Transparency ใช้ preset Authentic GBC Fast แบบ 6 pass ไม่ใช้การเอียงเครื่อง และอาจมีผลต่อเฟรมเรต

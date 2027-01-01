@@ -2,11 +2,13 @@
 #include <SDL.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <string.h>
 #include "types.h"
 #include "util.h"
 #include "glsl_shader.h"
 #include "config.h"
 #include "hd2d/hd2d.h"
+#include "hd2d/settings.h"
 
 #define CODE(...) #__VA_ARGS__
 
@@ -24,6 +26,8 @@ static int g_crt_params_loc, g_crt_origin_loc;
 static GlTextureWithSize g_texture;
 static GlslShader *g_glsl_shader;
 static bool g_opengl_es;
+static GlTextureWithSize g_shader_scene;
+static unsigned g_shader_fbo, g_shader_depth;
 
 // Matches the sdl renderer's crt filter (see CrtFilter_Build in main.c).
 static const float kCrtScanlineDepth = 0.28f;
@@ -234,6 +238,12 @@ static bool OpenGLRenderer_Init(SDL_Window *window) {
 }
 
 static void OpenGLRenderer_Destroy() {
+  if (g_glsl_shader) { GlslShader_Destroy(g_glsl_shader); g_glsl_shader = NULL; }
+  glDeleteFramebuffers(1, &g_shader_fbo);
+  glDeleteRenderbuffers(1, &g_shader_depth);
+  glDeleteTextures(1, &g_shader_scene.gl_texture);
+  g_shader_fbo = g_shader_depth = 0;
+  memset(&g_shader_scene, 0, sizeof(g_shader_scene));
 }
 
 static void OpenGLRenderer_BeginDraw(int width, int height, uint8 **pixels, int *pitch) {
@@ -252,6 +262,37 @@ static void OpenGLRenderer_BeginDraw(int width, int height, uint8 **pixels, int 
   g_draw_height = height;
   *pixels = g_screen_buffer;
   *pitch = width * 4;
+}
+
+// Render the HD-2D scene to a bounded intermediate target, then run the
+// selected GLSL preset on the completed scene (including depth/lighting).
+static bool PrepareShaderScene(int w, int h) {
+  if (!g_shader_fbo) {
+    glGenFramebuffers(1, &g_shader_fbo);
+    glGenTextures(1, &g_shader_scene.gl_texture);
+    glGenRenderbuffers(1, &g_shader_depth);
+  }
+  if (g_shader_scene.width != w || g_shader_scene.height != h) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_shader_scene.gl_texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindRenderbuffer(GL_RENDERBUFFER, g_shader_depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_shader_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_shader_scene.gl_texture, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_shader_depth);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    g_shader_scene.width = w; g_shader_scene.height = h;
+  }
+  return true;
 }
 
 static void OpenGLRenderer_EndDraw() {
@@ -324,7 +365,43 @@ static void OpenGLRenderer_EndDraw() {
 #else
   const bool can_hd2d = !g_opengl_es;
 #endif
-  was_3d = can_hd2d && Hd2d_Draw(g_texture.gl_texture, g_draw_width, g_draw_height, 0, drawable_width, drawable_height);
+  bool attempted_shader_scene = false;
+  if (can_hd2d && g_config.launcher_shader && g_glsl_shader && drawable_width > 0 && drawable_height > 0) {
+    int h = ZeldaGetSnesHeight() * 2;
+    if (h > drawable_height) h = drawable_height;
+    int w = drawable_width * h / drawable_height;
+    if (w > 0 && PrepareShaderScene(w, h)) {
+      int old_tube = g_hd2d_prefs.tube, old_scan = g_hd2d_prefs.scan;
+      g_hd2d_prefs.tube = g_hd2d_prefs.scan = 0;
+      attempted_shader_scene = true;
+      glBindFramebuffer(GL_FRAMEBUFFER, g_shader_fbo);
+      glDisable(GL_SCISSOR_TEST);
+      glViewport(0, 0, w, h);
+      glClearColor(0, 0, 0, 1);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      was_3d = Hd2d_Draw(g_texture.gl_texture, g_draw_width, g_draw_height, g_shader_fbo, w, h);
+      g_hd2d_prefs.tube = old_tube;
+      g_hd2d_prefs.scan = old_scan;
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      if (was_3d) {
+        g_glsl_shader->flip_last = false;
+        if (!GlslShader_Render(g_glsl_shader, &g_shader_scene, 0, 0, drawable_width, drawable_height)) {
+          // Fail open to the HD-2D scene if the driver cannot render a shader pass.
+          glBindFramebuffer(GL_READ_FRAMEBUFFER, g_shader_fbo);
+          glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+          glBlitFramebuffer(0, 0, w, h, 0, 0, drawable_width, drawable_height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+          glBindFramebuffer(GL_FRAMEBUFFER, 0);
+          GlslShader_Destroy(g_glsl_shader); g_glsl_shader = NULL;
+        }
+        SDL_GL_SwapWindow(g_window);
+        return;
+      }
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, g_texture.gl_texture);
+    }
+  }
+  // Shader-enabled flat scenes are processed from the original source texture.
+  was_3d = !attempted_shader_scene && can_hd2d && Hd2d_Draw(g_texture.gl_texture, g_draw_width, g_draw_height, 0, drawable_width, drawable_height);
   if (was_3d) {
     SDL_GL_SwapWindow(g_window);
     return;
@@ -338,7 +415,15 @@ static void OpenGLRenderer_EndDraw() {
   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
 
+  if (g_glsl_shader) {
+    g_glsl_shader->flip_last = true;
+    if (!GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height)) {
+      GlslShader_Destroy(g_glsl_shader); g_glsl_shader = NULL;
+    }
+  }
   if (g_glsl_shader == NULL) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g_texture.gl_texture);
     glViewport(viewport_x, viewport_y, viewport_width, viewport_height);
     glUseProgram(g_program);
     if (g_crt_params_loc >= 0) {
@@ -353,8 +438,6 @@ static void OpenGLRenderer_EndDraw() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     glBindVertexArray(g_VAO);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-  } else {
-    GlslShader_Render(g_glsl_shader, &g_texture, viewport_x, viewport_y, viewport_width, viewport_height);
   }
 
   SDL_GL_SwapWindow(g_window);
@@ -384,4 +467,5 @@ void OpenGLRenderer_Create(struct RendererFuncs *funcs, bool use_opengl_es) {
   }
   *funcs = kOpenGLRendererFuncs;
 }
+
 

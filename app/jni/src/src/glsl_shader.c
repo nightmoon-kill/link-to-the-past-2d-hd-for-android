@@ -169,7 +169,7 @@ static bool GlslShader_ReadPresetFile(GlslShader *gs, const char *filename) {
     else if ((pass = ParseConfigKeyPass(gs, line, "srgb_framebuffer")) != NULL)
       pass->srgb_framebuffer = ParseBool(value, NULL);
     else if ((pass = ParseConfigKeyPass(gs, line, "alias")) != NULL)
-      ;
+      StrSet(&pass->alias, value);
     else if (strcmp(line, "textures") == 0 && gs->first_texture == NULL)
       ParseTextures(gs, value);
     else if (strcmp(line, "parameters") == 0)
@@ -243,7 +243,7 @@ static bool GlslPass_Compile(GlslPass *p, uint type, const uint8 *data, size_t s
   static const char kVertexPrefix[] =   "#define VERTEX\n#define PARAMETER_UNIFORM\n";
   static const char kFragmentPrefixCore[] = "#define FRAGMENT\n#define PARAMETER_UNIFORM\n";
   static const char kFragmentPrefixEs[] = "#define FRAGMENT\n#define PARAMETER_UNIFORM\n" \
-					"precision mediump float;";
+					"precision highp float;\n";
   const GLchar *strings[3];
   GLint lengths[3];
   char buffer[256];
@@ -293,8 +293,9 @@ static bool GlslPass_Compile(GlslPass *p, uint type, const uint8 *data, size_t s
 }
 
 static void GlslTextureUniform_Read(uint program, const char *prefix, int i, GlslTextureUniform *result) {
-  char buf[40];
-  char *e = &buf[snprintf(buf, sizeof(buf), i >= 0 ? "%s%u" : "%s", prefix, i)];
+  char buf[128];
+  int n = snprintf(buf, sizeof(buf) - 16, i >= 0 ? "%s%u" : "%s", prefix, i);
+  char *e = &buf[n < 0 ? 0 : n >= (int)sizeof(buf) - 16 ? sizeof(buf) - 17 : n];
   memcpy(e, "Texture", 8);
   result->Texture = glGetUniformLocation(program, buf);
   memcpy(e, "InputSize", 10);
@@ -325,6 +326,7 @@ static void GlslShader_GetUniforms(GlslShader *gs) {
 
     GlslTextureUniform_Read(program, "", -1, &p->unif.Top);
     p->unif.OutputSize = glGetUniformLocation(program, "OutputSize");
+    p->unif.FinalViewportSize = glGetUniformLocation(program, "FinalViewportSize");
     p->unif.FrameCount = glGetUniformLocation(program, "FrameCount");
     p->unif.FrameDirection = glGetUniformLocation(program, "FrameDirection");
     p->unif.LUTTexCoord = glGetAttribLocation(program, "LUTTexCoord");
@@ -338,6 +340,11 @@ static void GlslShader_GetUniforms(GlslShader *gs) {
     for (int j = 0; j < gs->n_pass; j++) {
       GlslTextureUniform_Read(program, "Pass", j, &p->unif.Pass[j]);
       GlslTextureUniform_Read(program, "PassPrev", j, &p->unif.PassPrev[j]);
+    }
+    for (int j = 1; j < pass_idx; j++) {
+      memset(&p->unif.Alias[j], 0xff, sizeof(GlslTextureUniform));
+      if (gs->pass[j].alias)
+        GlslTextureUniform_Read(program, gs->pass[j].alias, -1, &p->unif.Alias[j]);
     }
     GlslTexture *t = gs->first_texture;
     for (int j = 0; t != NULL; t = t->next, j++)
@@ -362,6 +369,8 @@ GlslShader *GlslShader_CreateFromFile(const char *filename, bool opengl_es) {
   if (!gs)
     return gs;
 
+  gs->opengl_es = opengl_es;
+  gs->flip_last = true;
   if (IsGlslFilename(filename)) {
     GlslShader_InitializePasses(gs, 1);
     gs->pass[1].filename = strdup(filename);
@@ -442,6 +451,7 @@ GlslShader *GlslShader_CreateFromFile(const char *filename, bool opengl_es) {
     0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f,
     0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f
   };
+  glGenVertexArrays(1, &gs->gl_vao);
   glGenBuffers(1, &gs->gl_vbo);
   glBindBuffer(GL_ARRAY_BUFFER, gs->gl_vbo);
   glBufferData(GL_ARRAY_BUFFER, sizeof(kTexCoords), kTexCoords, GL_STATIC_DRAW);
@@ -463,6 +473,7 @@ void GlslShader_Destroy(GlslShader *gs) {
     glDeleteTextures(1, &p->gl_texture);
     glDeleteFramebuffers(1, &p->gl_fbo);
     free(p->filename);
+    free(p->alias);
   }
   free(gs->pass);
   GlslTexture *t;
@@ -481,12 +492,13 @@ void GlslShader_Destroy(GlslShader *gs) {
   }
   for (int i = 0; i < 8; i++)
     glDeleteTextures(1, &gs->prev_frame[i].gl_texture);
+  glDeleteVertexArrays(1, &gs->gl_vao);
   glDeleteBuffers(1, &gs->gl_vbo);
   free(gs);
 }
 
 enum {
-  kMaxVaosInRenderCtx = 11 + kGlslMaxPasses * 2
+  kMaxVaosInRenderCtx = 11 + kGlslMaxPasses * 3
 };
 
 typedef struct RenderCtx {
@@ -532,6 +544,8 @@ static void GlslShader_SetShaderVars(GlslShader *gs, RenderCtx *ctx, int pass) {
     float output_size[2] = { (float)p[0].width, (float)p[0].height };
     glUniform2fv(p->unif.OutputSize, 1, output_size);
   }
+  if (p->unif.FinalViewportSize >= 0)
+    glUniform2f(p->unif.FinalViewportSize, gs->viewport_width, gs->viewport_height);
   if (p->unif.FrameCount >= 0)
     glUniform1i(p->unif.FrameCount, p->frame_count_mod ? 
                 gs->frame_count % p->frame_count_mod : gs->frame_count);
@@ -557,6 +571,8 @@ static void GlslShader_SetShaderVars(GlslShader *gs, RenderCtx *ctx, int pass) {
   // PassPrevX uniforms
   for (int i = 1; i < pass; i++)
     RenderCtx_SetGlslTextureUniform(ctx, &p->unif.PassPrev[pass - i], gs->pass[i].width, gs->pass[i].height, gs->pass[i].gl_texture);
+  for (int i = 1; i < pass; i++)
+    RenderCtx_SetGlslTextureUniform(ctx, &p->unif.Alias[i], gs->pass[i].width, gs->pass[i].height, gs->pass[i].gl_texture);
   // #parameter uniforms
   for (GlslParam *pa = gs->first_param; pa != NULL; pa = pa->next)
     if (pa->uniform[pass] >= 0)
@@ -565,14 +581,23 @@ static void GlslShader_SetShaderVars(GlslShader *gs, RenderCtx *ctx, int pass) {
   glActiveTexture(GL_TEXTURE0);
 }
 
-void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, int viewport_y, int viewport_width, int viewport_height) {
+bool GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, int viewport_y, int viewport_width, int viewport_height) {
   gs->pass[0].gl_texture = tex->gl_texture;
   gs->pass[0].width = tex->width;
   gs->pass[0].height = tex->height;
 
-  GLint previous_framebuffer;
+  GLint previous_framebuffer, previous_vao;
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_framebuffer);
+  glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &previous_vao);
+  glBindVertexArray(gs->gl_vao);
   glBindBuffer(GL_ARRAY_BUFFER, gs->gl_vbo);
+  gs->viewport_width = viewport_width;
+  gs->viewport_height = viewport_height;
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_BLEND);
+  glDisable(GL_SCISSOR_TEST);
+  glDisable(GL_CULL_FACE);
+  bool ok = true;
 
   for (int pass = 1; pass <= gs->n_pass; pass++) {
     bool last_pass = pass == gs->n_pass;
@@ -595,17 +620,30 @@ void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, i
     if (!last_pass) {
       // output to a texture
       glBindTexture(GL_TEXTURE_2D, p->gl_texture);
-      if (p->srgb_framebuffer) {
+      if (!gs->opengl_es && p->srgb_framebuffer)
         glEnable(GL_FRAMEBUFFER_SRGB);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, p->width, p->height, 0, GL_RGBA, GL_UNSIGNED_INT_8_8_8_8, NULL);
-      } else {
-        glTexImage2D(GL_TEXTURE_2D, 0, p->float_framebuffer ? GL_RGBA32F : GL_RGBA,
+      if (p->allocated_width != p->width || p->allocated_height != p->height) {
+        glTexImage2D(GL_TEXTURE_2D, 0, p->srgb_framebuffer ? GL_SRGB8_ALPHA8 :
+                     p->float_framebuffer ? GL_RGBA32F : GL_RGBA8,
                      p->width, p->height, 0, GL_RGBA,
-                     p->float_framebuffer ? GL_FLOAT : GL_UNSIGNED_INT_8_8_8_8, NULL);
+                     p->float_framebuffer ? GL_FLOAT : GL_UNSIGNED_BYTE, NULL);
+        // Alias textures can be sampled by later passes without being the immediate input.
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        p->allocated_width = p->width;
+        p->allocated_height = p->height;
       }
       glViewport(0, 0, p->width, p->height);
       glBindFramebuffer(GL_FRAMEBUFFER, p->gl_fbo);
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->gl_texture, 0);
+      if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr, "Shader framebuffer incomplete at pass %d\n", pass);
+        ok = false;
+        if (!gs->opengl_es && p->srgb_framebuffer) glDisable(GL_FRAMEBUFFER_SRGB);
+        break;
+      }
     } else {
       // output to screen
       glBindFramebuffer(GL_FRAMEBUFFER, previous_framebuffer);
@@ -618,20 +656,21 @@ void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, i
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p->mipmap_input ? 
                     (filter == GL_LINEAR ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_NEAREST) : filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, p->wrap_mode);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, p->wrap_mode);
+    uint wrap = gs->opengl_es && (p->wrap_mode == GL_CLAMP_TO_BORDER || p->wrap_mode == GL_CLAMP) ? GL_CLAMP_TO_EDGE : p->wrap_mode;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     if (p->mipmap_input)
       glGenerateMipmap(GL_TEXTURE_2D);
     glUseProgram(p->gl_program);
 
     RenderCtx ctx;
     ctx.texture_unit = ctx.num_vaos = 0;
-    ctx.offset = last_pass ? sizeof(float) * 8 : 0;
+    ctx.offset = last_pass && gs->flip_last ? sizeof(float) * 8 : 0;
     GlslShader_SetShaderVars(gs, &ctx, pass);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     for(int i = 0; i < ctx.num_vaos; i++)
       glDisableVertexAttribArray(ctx.vaos[i]);
-    if (p->srgb_framebuffer)
+    if (!gs->opengl_es && p->srgb_framebuffer)
       glDisable(GL_FRAMEBUFFER_SRGB);
   }
 
@@ -639,6 +678,9 @@ void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, i
   glUseProgram(0);
   glBindTexture(GL_TEXTURE_2D, 0);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+  glBindVertexArray(previous_vao);
+  if (!ok) return false;
 
   // Store the input frame in the prev array, and extract the next one.
   if (gs->max_prev_frame != 0) {
@@ -655,5 +697,7 @@ void GlslShader_Render(GlslShader *gs, GlTextureWithSize *tex, int viewport_x, i
   }
 
   gs->frame_count++;
+  return true;
 }
+
 

@@ -488,6 +488,31 @@ int main(int argc, char** argv) {
   }
 
   ParseConfigFile(config_file);
+#ifdef __ANDROID__
+  // Shared launcher preferences are copied into the selected profile before SDL starts.
+  FILE *launcher = fopen("launcher_settings.txt", "r");
+  if (launcher) {
+    int shader = 0, value;
+    if (fscanf(launcher, "%d", &shader) == 1 && shader >= 0 && shader <= 2) {
+      g_config.launcher_shader = shader != 0;
+      g_config.shader = shader == 1 ? "quickshaders/zfast.glslp" :
+                        shader == 2 ? "quickshaders/pixel.glslp" : NULL;
+      if (shader) g_config.output_method = kOutputMethod_OpenGL_ES;
+      uint8 mapping[12];
+      unsigned seen = 0;
+      int i;
+      for (i = 0; i < 12; ++i) {
+        if (fscanf(launcher, "%d", &value) != 1 || value < 0 || value >= kGamepadBtn_Count ||
+            value == kGamepadBtn_Guide || value == kGamepadBtn_L3 || value == kGamepadBtn_R3 ||
+            (seen & (1u << value))) break;
+        seen |= 1u << value;
+        mapping[i] = value;
+      }
+      if (i == 12) GamepadMap_SetControls(mapping);
+    }
+    fclose(launcher);
+  }
+#endif
   if (argc >= 1 && strcmp(argv[0], "--hd2d-dev") == 0) SDL_setenv("HD2D_DEV", "1", 1);
   Hd2dSettings_Load();
 #ifndef __ANDROID__
@@ -1299,3 +1324,4 @@ static void SwitchDirectory(bool thai_profile) {
 MemBlk FindInAssetArray(int asset, int idx) {
   return FindIndexInMemblk((MemBlk) { g_asset_ptrs[asset], g_asset_sizes[asset] }, idx);
 }
+

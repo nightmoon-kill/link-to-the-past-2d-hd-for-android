@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libegl1 libegl-mesa0 libgl1-mesa-dri
-          gcc -std=gnu11 -O1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itests/shader_sdl_stub -Iapp/jni/src -Iapp/jni/src/src tests/launcher_shader_test.c app/jni/src/src/glsl_shader.c app/jni/src/src/util.c app/jni/src/third_party/gl_core/gl_core_3_1.c -l:libEGL.so.1 -lm -o /tmp/launcher-shader-test
+          gcc -std=gnu11 -O1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itests/shader_sdl_stub -Iapp/jni/src -iquote app/jni/src/src tests/launcher_shader_test.c app/jni/src/src/glsl_shader.c app/jni/src/src/util.c app/jni/src/third_party/gl_core/gl_core_3_1.c -l:libEGL.so.1 -lm -o /tmp/launcher-shader-test
           EGL_PLATFORM=surfaceless /tmp/launcher-shader-test app/src/main/assets/quickshaders/zfast.glslp app/src/main/assets/quickshaders/pixel.glslp
       - name: Install Android platform and NDK
         run: |

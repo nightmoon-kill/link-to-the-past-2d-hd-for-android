@@ -2,6 +2,10 @@
 
 **Version 0.7 · ARM64 · OpenGL ES 3.2 · Dual-screen Android handhelds**
 
+<img width="2048" height="1536" alt="940719673_1202170818847855_6294833334907047484_n" src="https://github.com/user-attachments/assets/837cdddd-056a-4dfb-9916-c93ca58102c5" />
+<img width="2048" height="1536" alt="940719573_1202170795514524_1224349419021027283_n" src="https://github.com/user-attachments/assets/4eabcd03-d002-49d9-9fb3-56eeae2e2a20" />
+<img width="2048" height="1536" alt="940656049_1202170815514522_2800304891621896703_n" src="https://github.com/user-attachments/assets/71251c29-e54e-497f-a092-0e23bbcbef67" />
+
 An experimental quality-of-life fork of [JayFiraja's Retroid Pocket Duo port](https://github.com/JayFiraja/link-to-the-past-2d-hd-for-android), itself based on [OoC's Android adaptation](https://github.com/ocarina-of-code/link-to-the-past-2d-hd-for-android).
 
 [Download APK / Releases](https://github.com/nightmoon-kill/link-to-the-past-2d-hd-for-android/releases) · [Quick controls documentation](QUICKTOOLS.md) · [Full upstream credits and licenses](CREDITS.md)
